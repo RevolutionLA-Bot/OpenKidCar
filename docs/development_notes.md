@@ -13,7 +13,7 @@
 | 小脑代码骨架（Arduino） | ✅ 可编译（Mega 固件 + native 测试 10/10） | `firmware/arduino/` |
 | 大脑代码骨架（Python） | ✅ 可用（测试 15 项通过） | `software/raspberry_pi/` |
 | 数字孪生网页 v1（双端） | ✅ **可用并已开源**：小车端仪表盘+控制区 / 家长端 GPS+电量+对讲+视频；含干杯助手语音对话与控制小车 | `software/raspberry_pi/digital_twin/`（已纳入 git） |
-| GitHub | ✅ 已推送（**含**数字孪生网页） | `https://github.com/RevolutionLA/OpenKidCar` |
+| GitCode | ✅ 已推送（**含**数字孪生网页） | `https://gitcode.com/LLLAAAAA/OpenKidCar` |
 
 **数字孪生功能清单**（2026-08-07）：
 - 小车端（`:8000`，一屏）：环形速度仪表、油门/刹车竖向长杆（转向联动转向灯）、转向手柄、档位 D1-D4、8 功能键（大灯/静音/灯带/喇叭/急刹/语音/视频/对讲）、电量/电压/电流/温度/GPS、灯光状态排、事件日志

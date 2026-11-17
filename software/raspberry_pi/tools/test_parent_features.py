@@ -26,7 +26,7 @@ async def main():
         kws = await sess.ws_connect("ws://localhost:8000/ws")
 
         s0 = await get_state(pws)
-        print(f"[初始] gear={s0['gear']} seat={s0['seat']} hist={len(s0.get('gps_history', []))}")
+        print(f"[初始] gear={s0['gear']} seat={s0['seat']} hist_len={s0['gps']['history_len']}")
 
         # 1. 家长设档位 → 3
         await pws.send_str(json.dumps({"type": "gear", "value": 3}))
@@ -48,11 +48,11 @@ async def main():
         await asyncio.sleep(2)
         await kws.send_str(json.dumps({"type": "throttle", "value": 0}))
         await asyncio.sleep(0.3)
-        s = await get_state(pws, lambda s: len(s.get("gps_history", [])) > 0)
-        n = len(s.get("gps_history", [])) if s else 0
+        s = await get_state(pws, lambda s: s["gps"]["history_len"] > 0)
+        n = s["gps"]["history_len"] if s else 0
         print(f"[4] 轨迹历史点数={n} {'✅' if n > 0 else '❌'}")
         if s and n:
-            print(f"    最新点: {s['gps_history'][-1]}")
+            print(f"    最新点: lat={s['gps']['lat']} lng={s['gps']['lng']}")
 
         await kws.close()
         await pws.close()

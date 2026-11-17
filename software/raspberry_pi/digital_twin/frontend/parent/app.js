@@ -69,11 +69,8 @@ function render(s) {
   $("p-head").textContent = Math.round(g.heading) + "°";
   pushTrace(g);
   if (!replaying) drawMap();
-  // 记录轨迹历史（回放用）
-  if (s.gps_history && s.gps_history.length) {
-    latestHistory = s.gps_history;
-    histForReplay = s.gps_history;
-  }
+  // 轨迹历史由本端累积（pushTrace 已经做了去重与 500 点限长）。
+  // 后端不再每帧重发整条轨迹：原来一帧要塞 500 个点、约 22 KB，其中 99.8% 与上一帧逐字节相同。
 
   // 电量
   const bat = Math.round(s.battery_pct);
@@ -292,12 +289,14 @@ let replaying = false, replayTimer = null, replayIdx = 0;
 
 function startReplay() {
   if (replaying) { stopReplay(); return; }
-  const hist = latestHistory;
+  // 回放用本端累积的轨迹；转成 [lat, lng, heading] 供下面的绘制函数按下标取值
+  const hist = trace.map((p) => [p.lat, p.lng, p.heading]);
   if (!hist || hist.length < 2) {
     $("btn-replay").textContent = "暂无轨迹";
     setTimeout(() => ($("btn-replay").textContent = "⏪ 回放轨迹"), 1500);
     return;
   }
+  histForReplay = hist;
   replaying = true;
   replayIdx = 0;
   $("btn-replay").textContent = "⏹ 停止回放";
@@ -365,8 +364,7 @@ function drawReplayPoint(pt) {
   ctx.fillText(`回放 ${replayIdx}/${histForReplay.length}`, 8, H - 8);
 }
 
-// 记录最新一次收到的轨迹历史（供回放）
-let latestHistory = null;
+// 回放用的轨迹快照（开始回放时从 trace 生成）
 let histForReplay = [];
 
 // 回放按钮

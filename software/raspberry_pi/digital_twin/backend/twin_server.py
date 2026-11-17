@@ -228,7 +228,7 @@ class TwinCore:
 
         self.kid_clients = set()       # 小车端 WebSocket
         self.parent_clients = set()    # 家长端 WebSocket
-        self.outbox = queue.Queue()    # ("state"|"log", data)，事件循环统一发送
+        self.outbox = queue.Queue(maxsize=4)   # ("state"|"log", data)，有界：状态帧可丢，积压不可接受
         self.voice = None
         self.voice_on = False
 
@@ -306,20 +306,31 @@ class TwinCore:
                 self.voice = VoiceController()
                 self.voice.on_command = self._voice_cmd
                 self.voice.on_status = lambda t: self.log(f"[语音] {t}")
+                # 保留唤醒词：常开模式下电视/音响里出现「刹车」「开灯」就会直接作用在这辆
+                # 载人车上，误触发代价太高。需要常开时显式改这一行。
+                self.voice.always_awake = False
                 self.voice.start()
-                # 开启即常开：不用唤醒词，直接说指令即可，且每条指令后持续有效
-                self.voice.awake = True
-                self.voice._awake_until = time.time() + 3600
-                self.voice.always_awake = True
-                self.log("[语音] 已开启：请直接说指令（如「打开大灯」「三档」）")
-                print("[语音] 已开启：请直接说指令（如「打开大灯」「三档」）", flush=True)
+                self.voice_on = True
+                self.log("[语音] 已开启：先说唤醒词，再说指令")
+                print("[语音] 已开启：先说唤醒词，再说指令", flush=True)
             except Exception as e:
                 self.log(f"[语音] 启动失败: {e}")
                 print(f"[语音] 启动失败: {e}", flush=True)
+                self.voice = None
                 return
-        self.voice_on = not self.voice_on
-        self.log(f"[语音] {'识别中' if self.voice_on else '已暂停'}")
-        print(f"[语音] {'识别中' if self.voice_on else '已暂停'}", flush=True)
+            return
+
+        # 已初始化过：真正停 / 真正起
+        if self.voice_on:
+            self.voice.stop()          # 置 _stop 并 join 监听线程，麦克风真正释放
+            self.voice_on = False
+            self.log("[语音] 已暂停（麦克风已停止监听）")
+            print("[语音] 已暂停（麦克风已停止监听）", flush=True)
+        else:
+            self.voice.restart()       # stop() 之后 _stop 仍是 set 状态，不能直接 start()
+            self.voice_on = True
+            self.log("[语音] 已恢复")
+            print("[语音] 已恢复", flush=True)
 
     def _voice_cmd(self, cmd, params):
         self.log(f"[语音] 识别指令: {cmd} {params}")
@@ -406,16 +417,35 @@ class TwinCore:
                 "lng": self.gps_lng,
                 "sat": self.gps_sat,
                 "heading": self.gps_heading,
+                # 只给长度，不给历史本身：轨迹是低频可回溯数据，不该走 50 Hz 的状态流。
+                # 前端拿它判断「有没有新点」，历史由前端按收到的点自行累积（见 parent/app.js）。
+                "history_len": len(self.gps_history),
             },
             "seat": getattr(self.ceb, "seat", False),      # 坐垫/上下电状态
-            "gps_history": list(self.gps_history),          # 轨迹历史（回放）
         }
 
     def _emit_state(self):
-        self.outbox.put(("state", self._state()))
+        # 状态是快照：队列满时丢最旧的帧，永远比积压正确。
+        # 原来 outbox 无上限，一个慢客户端就能让队列无界增长、延迟越积越大。
+        state = self._state()
+        try:
+            self.outbox.put_nowait(("state", state))
+        except queue.Full:
+            try:
+                self.outbox.get_nowait()      # 丢掉最旧的一帧，给新快照让位
+            except queue.Empty:
+                pass
+            try:
+                self.outbox.put_nowait(("state", state))
+            except queue.Full:
+                pass                          # 实在塞不进就放弃这一帧，状态本来就可以丢
 
     def log(self, text):
-        self.outbox.put(("log", text))
+        # 日志是低频事件流，队列满说明确实在积压；此时丢日志也不要阻塞事件循环
+        try:
+            self.outbox.put_nowait(("log", text))
+        except queue.Full:
+            print(text, flush=True)
 
     # ---------- 对讲 / 视频转发（双端互转） ----------
     async def _relay(self, target_set, msg):
@@ -440,20 +470,31 @@ class TwinCore:
                 self.kid_clients.discard(ws)
 
     # ---------- 事件循环统一发送 ----------
+    @staticmethod
+    async def _safe_send(ws, msg):
+        try:
+            await ws.send_str(msg)
+            return True
+        except Exception:
+            return False
+
     async def drain(self):
         while not self.outbox.empty():
-            kind, data = self.outbox.get_nowait()
+            try:
+                kind, data = self.outbox.get_nowait()
+            except queue.Empty:
+                return
             msg = json.dumps({"type": kind, "data": data}) if kind == "state" \
                 else json.dumps({"type": kind, "text": data})
-            for ws in list(self.kid_clients):
-                try:
-                    await ws.send_str(msg)
-                except Exception:
+            targets = list(self.kid_clients) + list(self.parent_clients)
+            if not targets:
+                continue
+            # 并发发送：原来逐客户端串行 await，一个慢客户端会把所有人一起拖住
+            results = await asyncio.gather(
+                *(self._safe_send(ws, msg) for ws in targets), return_exceptions=True)
+            for ws, ok in zip(targets, results):
+                if ok is not True:
                     self.kid_clients.discard(ws)
-            for ws in list(self.parent_clients):
-                try:
-                    await ws.send_str(msg)
-                except Exception:
                     self.parent_clients.discard(ws)
 
 

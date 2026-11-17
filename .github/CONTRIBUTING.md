@@ -8,7 +8,7 @@
 2. Clone 到本地：
 
    ```bash
-   git clone https://github.com/RevolutionLA/OpenKidCar.git
+   git clone https://gitcode.com/LLLAAAAA/OpenKidCar.git
    ```
 
 3. 创建功能分支：
@@ -18,7 +18,7 @@
    ```
 
 4. 完成修改并提交，然后推送到你的 Fork。
-5. 到 GitHub 发起 Pull Request，描述清楚改动内容和验证方式。
+5. 到 GitCode 发起 Pull Request（即「合并请求」），描述清楚改动内容和验证方式。
 
 ## 提交信息规范
 
@@ -73,4 +73,4 @@ docs: update architecture overview
 
 ## 许可证
 
-提交内容即表示你同意以项目 [MIT License](LICENSE) 发布你的贡献。
+提交内容即表示你同意以项目 [MIT License](../LICENSE) 发布你的贡献。

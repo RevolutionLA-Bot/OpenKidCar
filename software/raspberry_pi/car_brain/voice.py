@@ -173,3 +173,10 @@ class VoiceController:
         self._stop.set()
         if self._thread:
             self._thread.join(timeout=2)
+        self._thread = None
+
+    def restart(self):
+        """stop() 之后 _stop 仍处于 set 状态，直接 start() 新线程会立刻退出循环。
+        重启必须先清事件再起线程——把这个坑封在这里，调用方不用知道。"""
+        self._stop.clear()
+        self.start()
