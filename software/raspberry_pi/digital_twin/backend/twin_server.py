@@ -307,7 +307,10 @@ class TwinCore:
                 self.voice.on_command = self._voice_cmd
                 self.voice.on_status = lambda t: self.log(f"[语音] {t}")
                 # 保留唤醒词：常开模式下电视/音响里出现「刹车」「开灯」就会直接作用在这辆
-                # 载人车上，误触发代价太高。需要常开时显式改这一行。
+                # 载人车上，误触发代价太高。需要常开时可以改这一行，但**前提是先有抗误触发设计**：
+                # 指令与唤醒词必须来自同一段音频流（而不是"听到某个词就执行"），
+                # 并且对电视/音响的频段或声源有抑制（例如要求近场音量、或做声源分离）。
+                # 这两条都没有就打开 always_awake，等于把一个已知的高代价风险重新放回车端。
                 self.voice.always_awake = False
                 self.voice.start()
                 self.voice_on = True
