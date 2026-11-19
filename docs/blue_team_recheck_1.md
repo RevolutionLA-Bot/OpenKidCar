@@ -25,7 +25,7 @@
 
 ### 漏洞 1：token 默认不配置 → 完全放行
 
-- **代码位置**：[twin_server.py:55-56](software/raspberry_pi/digital_twin/backend/twin_server.py#L55-L56)
+- **代码位置**：[twin_server.py:55-56](../software/raspberry_pi/digital_twin/backend/twin_server.py#L55-L56)
   ```python
   if not AUTH_TOKEN:
       return True  # 未配置 token → 开发/局域网模式放行
@@ -36,9 +36,9 @@
 ### 漏洞 2：token 明文下发 + 走 URL，钥匙挂在门口
 
 - **代码位置**：
-  - token 明文注入前端 JS：[twin_server.py:532-534](software/raspberry_pi/digital_twin/backend/twin_server.py#L532-L534) `window.OPENKIDCAR_TOKEN = ...`
-  - 该 `/token.js` 端点**自身无鉴权**，两个端口都公开挂载（[twin_server.py:542](software/raspberry_pi/digital_twin/backend/twin_server.py#L542)、[553](software/raspberry_pi/digital_twin/backend/twin_server.py#L553)）
-  - WS 握手用 `?token=` URL 传参：[kid/app.js:10](software/raspberry_pi/digital_twin/frontend/kid/app.js#L10)、[parent/app.js:9](software/raspberry_pi/digital_twin/frontend/parent/app.js#L9)
+  - token 明文注入前端 JS：[twin_server.py:532-534](../software/raspberry_pi/digital_twin/backend/twin_server.py#L532-L534) `window.OPENKIDCAR_TOKEN = ...`
+  - 该 `/token.js` 端点**自身无鉴权**，两个端口都公开挂载（[twin_server.py:542](../software/raspberry_pi/digital_twin/backend/twin_server.py#L542)、[553](../software/raspberry_pi/digital_twin/backend/twin_server.py#L553)）
+  - WS 握手用 `?token=` URL 传参：[kid/app.js:10](../software/raspberry_pi/digital_twin/frontend/kid/app.js#L10)、[parent/app.js:9](../software/raspberry_pi/digital_twin/frontend/parent/app.js#L9)
 - **问题**：
   1. 任何局域网设备 `GET /token.js` 即可白拿完整 token——既然能拿到 token，鉴权无意义。
   2. token 出现在 URL / 浏览器历史 / 代理与访问日志中，会被记录泄露。
@@ -68,7 +68,7 @@
 
 ## 三、🟡 次要：P2-2 测试一处断言需修正
 
-- **位置**：[test_frame.cpp:136-139](firmware/arduino/test/test_frame.cpp#L136-L139)
+- **位置**：[test_frame.cpp:136-139](../firmware/arduino/test/test_frame.cpp#L136-L139)
   ```cpp
   const char* half = "#LIGHT:ON;CK:B7";  // 无换行结尾
   ok = frame_decode(half, ...);
@@ -113,16 +113,16 @@
 ### P0-2 鉴权：✅ 方向①密码门已真实落地，架构正确，但残留 1 个崩溃隐患
 
 **已确认有效（代码逐行核验）：**
-- ✅ **强制密码**：`_require_password()` 默认返回 `True`，未设 `OPENKIDCAR_PASSWORD` 且无 `--dev-allow-no-password` 时 `main()` 直接 `sys.exit(1)` 拒绝启动（[twin_server.py:611](software/raspberry_pi/digital_twin/backend/twin_server.py#L611)）→ 漏洞 1 已堵。
+- ✅ **强制密码**：`_require_password()` 默认返回 `True`，未设 `OPENKIDCAR_PASSWORD` 且无 `--dev-allow-no-password` 时 `main()` 直接 `sys.exit(1)` 拒绝启动（[twin_server.py:611](../software/raspberry_pi/digital_twin/backend/twin_server.py#L611)）→ 漏洞 1 已堵。
 - ✅ **不下发前端/不走 URL**：`/token.js` 路由与前端 `OPENKIDCAR_TOKEN` 引用已全部删除；token 方案废弃。
-- ✅ **小车端 8000 仅本机**：绑定 `127.0.0.1`（[twin_server.py:649](software/raspberry_pi/digital_twin/backend/twin_server.py#L649)），且 `build_kid_app` **无**密码门中间件（孩子端无需登录，设计正确）。
-- ✅ **家长端 8001 密码门**：`build_parent_app` 挂 `require_auth_middleware()`（[twin_server.py:600](software/raspberry_pi/digital_twin/backend/twin_server.py#L600)）；未登录访问 `/` → 登录页、其他路径/WS/API → 401；`/login` 正确放行。
-- ✅ **session 用 uuid4**（[twin_server.py:84](software/raspberry_pi/digital_twin/backend/twin_server.py#L84)），不可预测；cookie `httponly + samesite=Lax + max_age 8h`。
-- ✅ **桥接本机闭环**：`xiaozhi_bridge` 本机调 `127.0.0.1:8000/api/control`（[twin_server.py:202](software/raspberry_pi/digital_twin/backend/twin_server.py#L202)），无需密码门，链路通。
+- ✅ **小车端 8000 仅本机**：绑定 `127.0.0.1`（[twin_server.py:649](../software/raspberry_pi/digital_twin/backend/twin_server.py#L649)），且 `build_kid_app` **无**密码门中间件（孩子端无需登录，设计正确）。
+- ✅ **家长端 8001 密码门**：`build_parent_app` 挂 `require_auth_middleware()`（[twin_server.py:600](../software/raspberry_pi/digital_twin/backend/twin_server.py#L600)）；未登录访问 `/` → 登录页、其他路径/WS/API → 401；`/login` 正确放行。
+- ✅ **session 用 uuid4**（[twin_server.py:84](../software/raspberry_pi/digital_twin/backend/twin_server.py#L84)），不可预测；cookie `httponly + samesite=Lax + max_age 8h`。
+- ✅ **桥接本机闭环**：`xiaozhi_bridge` 本机调 `127.0.0.1:8000/api/control`（[twin_server.py:202](../software/raspberry_pi/digital_twin/backend/twin_server.py#L202)），无需密码门，链路通。
 
 ### 🔴 残留 1：`control_handler`（干杯助手语音控制）依赖已删除的 `AUTH_TOKEN`，可致崩溃
 
-- **证据**：[twin_server.py:554-560](software/raspberry_pi/digital_twin/backend/twin_server.py#L554-L560) `control_handler` 内 `if not check_token(request):` 调用 `check_token`（[twin_server.py:110-112](software/raspberry_pi/digital_twin/backend/twin_server.py#L110-L112)）——它现在是 `check_auth` 的别名，**不引用** `AUTH_TOKEN`。但 `control_handler` 的 docstring（第 557 行）仍写"需带 token（X-Auth-Token header 或 ?token=）"，为**过期残留注释**。
+- **证据**：[twin_server.py:554-560](../software/raspberry_pi/digital_twin/backend/twin_server.py#L554-L560) `control_handler` 内 `if not check_token(request):` 调用 `check_token`（[twin_server.py:110-112](../software/raspberry_pi/digital_twin/backend/twin_server.py#L110-L112)）——它现在是 `check_auth` 的别名，**不引用** `AUTH_TOKEN`。但 `control_handler` 的 docstring（第 557 行）仍写"需带 token（X-Auth-Token header 或 ?token=）"，为**过期残留注释**。
 - **结论**：功能上 `check_token` 已正确转发到 `check_auth`，**不会 NameError**（`AUTH_TOKEN` 已从代码中删除且无引用残留）。第 557 行注释为误导性残留，建议删除，非崩溃缺陷。
 - **处置**：🟡 建议清理过期注释 + 将 `control_handler` 改为直接调 `check_auth`（语义清晰）。
 
@@ -133,7 +133,7 @@
 
 ### 半帧断言：✅ 已修正
 
-- [test_frame.cpp:135-138](firmware/arduino/test/test_frame.cpp#L135-L138) 现断言"帧不完整（缺校验值）→ `frame_decode` 返回 False 不执行"，语义正确。
+- [test_frame.cpp:135-138](../firmware/arduino/test/test_frame.cpp#L135-L138) 现断言"帧不完整（缺校验值）→ `frame_decode` 返回 False 不执行"，语义正确。
 
 ### 第 2 轮总判定
 
