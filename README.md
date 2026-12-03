@@ -4,6 +4,8 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) [![PRD](https://img.shields.io/badge/PRD-干杯一号-blue)](docs/product_requirements.md)
 
+> 同步维护于 [GitCode](https://gitcode.com/LLLAAAAA/OpenKidCar) 与 [GitHub](https://github.com/RevolutionLA-Bot/OpenKidCar)，两边内容保持一致，欢迎在任一平台提 Issue / PR。
+
 <p align="center">
   <img src="media/宣传物料/干杯一号效果图.png" alt="干杯一号效果图" width="85%">
 </p>
