@@ -32,7 +32,7 @@ tests/
 ## 安装
 
 ```bash
-pip install -r requirements.txt   # 需要 pyserial
+pip install -r requirements.txt   # pyserial + aiohttp；语音相关按需安装
 ```
 
 ## 运行测试
