@@ -39,8 +39,8 @@ class Brain:
         self._pending_cmd = None
         self._last_ack = 0.0
 
-        # 安全命令可靠重发（当前用于 EBRK；100ms 间隔，2s 超时）
-        self._reliable = None
+        # 安全命令可靠重发：key=命令名，value=重发状态（EBRK/GEAR 可并存）
+        self._reliable = {}
         self._reliable_lock = threading.Lock()
 
         # 最后一次收到小脑任意有效帧的时间，用于离线检测
@@ -69,12 +69,11 @@ class Brain:
 
         ACK 不带命令名，无法区分是哪条命令的应答；因此 EBRK 选择
         “发满 2 秒”的策略。EBRK:ON/OFF 都是幂等的，重复发送是安全的。
-        新安全命令会覆盖旧命令（始终发送最新状态）。
+        同一命令的新状态会覆盖旧状态（例如先 GEAR:3 再 GEAR:1，只发 GEAR:1）。
         """
         now = time.monotonic()
         with self._reliable_lock:
-            self._reliable = {
-                "cmd": cmd,
+            self._reliable[cmd] = {
                 "params": params,
                 "interval": interval,
                 "next": now + interval,
@@ -162,7 +161,8 @@ class Brain:
     def set_gear(self, gear: int):
         if gear == -1 or 1 <= gear <= 4:   # -1 = R 倒车，1-4 = 前进档
             self.gear = gear
-            self._send(C.GEAR, str(gear))
+            # 档位是限速安全参数：250ms 重发 1s，防丢帧后停留在高档位
+            self._send_reliable(C.GEAR, str(gear), interval=0.25, timeout=1.0)
 
     def set_light(self, on: bool):
         self.light = on
@@ -223,20 +223,20 @@ class Brain:
                 self.link.send(C.PING)
                 next_ping = now + self.heartbeat_interval
 
-            # 2) 安全命令重发（EBRK 100ms 间隔，2s 截止）
+            # 2) 安全命令重发（EBRK 100ms/2s；GEAR 250ms/1s）
             with self._reliable_lock:
-                reliable = self._reliable
-            if reliable:
+                pending = list(self._reliable.items())
+            for cmd, reliable in pending:
                 if now >= reliable["deadline"]:
                     with self._reliable_lock:
-                        if self._reliable is reliable:
-                            self._reliable = None
+                        if self._reliable.get(cmd) is reliable:
+                            del self._reliable[cmd]
                     if self._last_ack < reliable["start"]:
-                        self._emit("ack_timeout", reliable["cmd"])
+                        self._emit("ack_timeout", cmd)
                 elif now >= reliable["next"]:
-                    self.link.send(reliable["cmd"], reliable["params"])
+                    self.link.send(cmd, reliable["params"])
                     with self._reliable_lock:
-                        if self._reliable is reliable:
+                        if self._reliable.get(cmd) is reliable:
                             reliable["next"] = now + reliable["interval"]
 
             # 3) 小脑离线检测：连续 3 个心跳周期没有任何有效帧。

@@ -207,6 +207,18 @@ class TestBrainSide(unittest.TestCase):
         self.assertGreaterEqual(len(ebrk_off), 2)
         self.assertFalse(brain.ebrk)
 
+    def test_gear_retry(self):
+        link = DummyLink()
+        brain = Brain(link, heartbeat_interval=1.0)
+        brain.start()
+        try:
+            brain.set_gear(1)
+            time.sleep(0.6)
+        finally:
+            brain.stop()
+        gear1 = [p for c, p in link.sent if c == C.GEAR and p == "1"]
+        self.assertGreaterEqual(len(gear1), 3)  # 首发 + 250ms 重发
+
     def test_invalid_gear_ignored(self):
         link = DummyLink()
         brain = Brain(link)
