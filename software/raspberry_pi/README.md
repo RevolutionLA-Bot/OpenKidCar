@@ -16,9 +16,18 @@ car_brain/
 ├── brain.py           大脑状态机（状态视图 / 心跳 / 按钮决策）
 └── app.py             CLI 入口
 tests/
-├── test_protocol.py   协议单元测试
-└── test_brain_loop.py 大脑↔小脑内存联调测试
+├── test_protocol.py   协议 / 串口缓冲单元测试
+└── test_brain_loop.py 大脑↔小脑内存联调 + 离线/重发测试
 ```
+
+## 当前能力（协议 V0.4）
+
+- 真实 Brain 状态机 + 心跳 + 离线检测（3 个心跳周期无有效帧）
+- 安全命令 EBRK 100ms 重发、持续 2 秒
+- 串口帧 CRC8 校验，4KB 缓冲上限，粘包/断包处理
+- 数字孪生双端（小车端 `:8000` / 家长端 `:8001`）
+- 真实硬件模式：`--real-serial /dev/ttyACM0`，STAT 第 7 位为物理刹车深度
+- 本机健康检查：`GET http://127.0.0.1:8000/healthz`
 
 ## 安装
 
@@ -35,6 +44,15 @@ python -m unittest discover -s tests -v
 
 `test_brain_loop.py` 用两个线程 + 内存管道模拟"大脑 ↔ 小脑"完整对话，
 无需任何硬件即可验证协议闭环。
+
+## 数字孪生双端
+
+```bash
+# 必须设置家长端密码（真车部署）；开发调试可加 --dev-allow-no-password
+export OPENKIDCAR_PASSWORD=你的密码
+python digital_twin/backend/twin_server.py 8000 8001
+# 小车端 http://localhost:8000，家长端 http://<本机IP>:8001
+```
 
 ## 运行演示
 
