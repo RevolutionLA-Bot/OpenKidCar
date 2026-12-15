@@ -258,6 +258,17 @@ class TwinCore:
         self.brain.on_event = self._on_brain_event
         self.brain.start()
 
+    def close(self):
+        """停止大脑线程并关闭真实串口（仿真模式的 Pipe 无 close，忽略）。"""
+        self.brain.stop()
+        ser = getattr(self.brain.link, "ser", None)
+        close = getattr(ser, "close", None)
+        if callable(close):
+            try:
+                close()
+            except Exception:
+                pass
+
     # ---------- 大脑事件 ----------
     def _on_brain_event(self, event, data):
         msgs = {
@@ -778,6 +789,7 @@ async def main():
     except (KeyboardInterrupt, asyncio.CancelledError):
         pass
     finally:
+        core.close()
         await kid_runner.cleanup()
         await parent_runner.cleanup()
 
