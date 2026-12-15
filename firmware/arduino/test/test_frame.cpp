@@ -19,6 +19,8 @@ int test_get_gear(void);
 bool test_get_light(void);
 int test_get_mute(void);
 int test_get_strip_mode(void);
+uint32_t test_get_strip_color(void);
+int test_get_strip_brightness(void);
 int test_get_steer(void);
 bool test_get_brake(void);
 bool test_get_ebrk(void);
@@ -201,6 +203,17 @@ void test_strip_off(void) {
   TEST_ASSERT_EQUAL_INT(0, test_get_strip_mode());
 }
 
+void test_strip_color_brightness(void) {
+  test_handle_command("STRIP", "2,FF8800,128");
+  TEST_ASSERT_EQUAL_INT(2, test_get_strip_mode());
+  TEST_ASSERT_EQUAL_HEX32(0xFF8800, test_get_strip_color());
+  TEST_ASSERT_EQUAL_INT(128, test_get_strip_brightness());
+
+  test_handle_command("STRIP", "1,00FF00,300");  // 亮度越界必须拒绝
+  TEST_ASSERT_EQUAL_INT(2, test_get_strip_mode());
+  TEST_ASSERT_EQUAL_HEX32(0xFF8800, test_get_strip_color());
+}
+
 void test_brake(void) {
   test_handle_command("BRAKE", "ON");
   TEST_ASSERT_TRUE(test_get_brake());
@@ -328,6 +341,7 @@ int main(void) {
   RUN_TEST(test_mute);
   RUN_TEST(test_strip_on);
   RUN_TEST(test_strip_off);
+  RUN_TEST(test_strip_color_brightness);
   RUN_TEST(test_brake);
   RUN_TEST(test_ebrk);
   RUN_TEST(test_ebrk_release);

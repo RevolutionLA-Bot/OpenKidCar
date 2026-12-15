@@ -400,6 +400,8 @@ int test_get_gear(void) { return g_gear; }
 bool test_get_light(void) { return g_light; }
 int test_get_mute(void) { return g_mute; }
 int test_get_strip_mode(void) { return g_strip_mode; }
+uint32_t test_get_strip_color(void) { return (uint32_t)g_strip_color; }
+int test_get_strip_brightness(void) { return g_strip_brightness; }
 int test_get_steer(void) { return g_steer; }
 bool test_get_brake(void) { return g_brake; }
 bool test_get_ebrk(void) { return g_ebrk; }
