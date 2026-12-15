@@ -42,7 +42,7 @@ software/raspberry_pi/digital_twin/backend/serve.py
 # 第三方小智客户端 py-xiaozhi（另行部署，不入库）
 software/raspberry_pi/py-xiaozhi/
 
-# Agent 工具（skills 等，不属于项目代码）
+# Agent 工具（本地配置，不属于项目代码）
 .agents/
 skills-lock.json
-.claude/skills/
+.claude/

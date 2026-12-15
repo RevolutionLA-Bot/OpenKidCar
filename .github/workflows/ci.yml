@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 安装测试依赖
+        run: pip install pyserial
+      - name: 大脑单元测试
+        working-directory: software/raspberry_pi
+        run: python -m unittest discover -s tests -v
+
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 安装 PlatformIO
+        run: pip install platformio
+      - name: 固件 native 测试
+        working-directory: firmware/arduino
+        run: pio test -e native
+      - name: Mega2560 编译
+        working-directory: firmware/arduino
+        run: pio run -e mega2560
+
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 文档链接自测
+        run: python tools/test_check_doc_links.py
+      - name: 文档链接检查
+        run: python tools/check_doc_links.py

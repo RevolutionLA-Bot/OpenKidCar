@@ -11,6 +11,7 @@
 // ============================================================
 
 #include "hal.h"
+#include "wheel_speed.h"
 
 #include <Arduino.h>
 #include <Servo.h>
@@ -49,8 +50,6 @@ static const int ESC_RANGE_US   = 500;   // 每方向 ±500us
 
 // ---- 轮速脉冲统计（外部中断）----
 static volatile unsigned long g_wheeltick = 0;   // 霍尔脉冲计数
-static const int WHEEL_TICKS_PER_REV = 4;        // 每圈脉冲数（霍尔 1 磁铁通常 1-4，可调）
-static const float WHEEL_CIRCUM_M = 1.118f;      // 14 寸轮周长 ≈ π×0.356m
 
 void wheel_pulse_isr(void) { g_wheeltick++; }
 
@@ -135,23 +134,22 @@ void hal_set_strip(int mode, uint32_t color, uint8_t brightness) {
   (void)mode; (void)color; (void)brightness;
 }
 
-// 轮速：统计霍尔脉冲 → 换算速度 km/h
-// 注意：此实现假设 pulse 来自轮轴磁铁；实际触发频率/周期适配需按传感器现场标定
+// 轮速：每 500ms 统计一次霍尔脉冲 → 换算 km/h。
+// 采样窗必须足够长：25km/h 时 500ms 约 12.4 个脉冲，换算误差约 ±2km/h；
+// 原来的 50ms 窗口只能测到 0-2 个脉冲，速度会在 0/20/40 之间跳变。
 int hal_read_speed_kph(void) {
   static unsigned long last_ms = 0;
-  static unsigned long last_tick = 0;
   static int last_speed = 0;
   unsigned long now_ms = hal_millis();
-  if (now_ms - last_ms < 50) return last_speed;   // 500ms 采样窗，返回上次
+  if (now_ms - last_ms < wheelspeed::SAMPLE_MS) return last_speed;
+
+  noInterrupts();
+  unsigned long ticks = g_wheeltick;
+  g_wheeltick = 0;
+  interrupts();
+
   unsigned long dt_ms = now_ms - last_ms;
-  unsigned long d_tick = g_wheeltick - last_tick;
-  g_wheeltick = 0;  // 滚动清零
-  last_ms = now_ms; last_tick = 0;
-  if (dt_ms == 0 || d_tick == 0) { last_speed = 0; return 0; }
-  // 每秒转数 = 每秒脉冲 / 每圈脉冲
-  float rev_per_s = (float)d_tick * (1000.0f / dt_ms) / WHEEL_TICKS_PER_REV;
-  float mps = rev_per_s * WHEEL_CIRCUM_M;
-  last_speed = (int)(mps * 3.6f);   // m/s → km/h
-  if (last_speed < 0) last_speed = 0;   // 方向看档位，这里只给大小
+  last_ms = now_ms;
+  last_speed = (int)(wheelspeed::kph(ticks, dt_ms) + 0.5f);
   return last_speed;
 }

@@ -148,7 +148,7 @@ class CerebellumSim:
 
     def tick(self):
         if not self._ready:
-            self.link.send(C.READY, "V0.3")
+            self.link.send(C.READY, "V0.4")
             self._ready = True
         frame = self.link.receive()
         if frame:
@@ -223,7 +223,8 @@ class CerebellumSim:
         self._battery = max(0.0, self._battery - (0.0005 + self.motor * 0.0002))
         self.voltage = 22.2 + (self._battery / 100.0) * (24.6 - 22.2)
         self.link.send(C.STAT, f"{self.speed},{self.throttle},{self.gear},"
-                                f"{self.voltage:.1f},{self.temp},{self.current:.1f}")
+                                f"{self.voltage:.1f},{self.temp},{self.current:.1f},"
+                                f"{self.brake}")
 
 
 # ============ 绘制工具 ============

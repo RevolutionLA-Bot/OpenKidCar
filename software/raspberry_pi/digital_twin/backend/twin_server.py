@@ -10,7 +10,7 @@
   /ws_parent   家长端：读状态 / 远程急刹；收发对讲/视频帧
 
 真实信号链路：
-  浏览器操作 → WS 命令 → 大脑决策 → 协议 V0.3 → 小脑执行 → 状态快照 → WS 推送双端
+  浏览器操作 → WS 命令 → 大脑决策 → 协议 V0.4 → 小脑执行 → 状态快照 → WS 推送双端
 
 按真实硬件分层的模拟：
   - GPS：大脑层模拟（真实架构由树莓派读 4G/GPS 模块），随车速移动
@@ -160,7 +160,11 @@ class RealCerebellum:
 
     # ---------- 命令（发给 Arduino，决策类） ----------
     def press_button(self, name):
-        self.brain.link.send(C.BTN, f"{name},PRESS")
+        # 真实模式下按钮是物理输入，BTN 是上行命令，不能下发给 Arduino。
+        # 小车端 UI 的急刹按钮走大脑远程急刹；其余按钮仅供仿真界面使用。
+        if name == C.EBRK_BTN:
+            self.brain.remote_ebrake()
+        # 其余按钮在真实模式下由物理按钮直接产生事件，UI 仅作展示
 
     def set_throttle(self, v):
         # 真实模式：油门来自物理踏板，不发送（只记录网页值供展示）
@@ -191,7 +195,7 @@ class RealCerebellum:
 
     # ---------- 状态解析（从大脑收到的 STAT 帧） ----------
     def on_status(self, params):
-        """解析 STAT:速度,油门,档位,电压,温度,电流"""
+        """解析 STAT:速度,油门,档位,电压,温度,电流[,刹车]"""
         try:
             parts = params.split(",")
             if len(parts) >= 6:
@@ -201,6 +205,8 @@ class RealCerebellum:
                 self.voltage = float(parts[3])
                 self.temp = float(parts[4])
                 self.current = float(parts[5])
+            if len(parts) >= 7:
+                self.brake = int(float(parts[6]))
         except (ValueError, IndexError):
             pass
 
@@ -249,6 +255,12 @@ class TwinCore:
         }
         if event in msgs:
             self.log(msgs[event])
+        if event == "offline":
+            self.log("⚠️ 小脑离线，已进入安全停车")
+        elif event == "online":
+            self.log("小脑已重新上线")
+        elif event == "ack_timeout":
+            self.log(f"⚠️ 安全命令 {data} 未收到 ACK")
         if event == "status" and isinstance(self.ceb, RealCerebellum):
             # 真实模式：解析 Arduino 上报的 STAT 状态
             self.ceb.on_status(data)

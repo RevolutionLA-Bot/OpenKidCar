@@ -1,7 +1,8 @@
 # 开发笔记与状态存档
 
-> 本文档记录截至 **2026-08-07** 的项目关键信息，用于上下文压缩（compact）后快速恢复。
-> 时间线详情见 [development_log.md](development_log.md) 与 `logs/开发日记/`。
+> 本文档记录截至 **2026-08-07** 的项目关键信息，属于历史存档。
+> 最新状态以 [README.md](../README.md)、[roadmap.md](roadmap.md)、[development_log.md](development_log.md) 为准。
+> 时间线详情见 `logs/开发日记/`。
 
 ---
 

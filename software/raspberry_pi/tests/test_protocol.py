@@ -7,6 +7,7 @@ import unittest
 
 from car_brain.protocol import decode, encode
 from car_brain.protocol.crc8 import crc8
+from car_brain.serial_link import SerialLink
 
 
 class TestCRC8(unittest.TestCase):
@@ -51,6 +52,28 @@ class TestFrame(unittest.TestCase):
     def test_decode_strip_crlf(self):
         # 兼容 \r\n 结尾
         self.assertEqual(decode(b"#PING;CK:1F\r\n"), ("PING", ""))
+
+
+class TestSerialLink(unittest.TestCase):
+    class FloodSerial:
+        """先返回一大段无换行垃圾，再返回空。"""
+
+        def __init__(self):
+            self.first = True
+
+        def read(self, size):
+            if self.first:
+                self.first = False
+                return b"A" * 5000
+            return b""
+
+        def write(self, data):
+            pass
+
+    def test_buffer_bounded(self):
+        link = SerialLink(self.FloodSerial())
+        self.assertIsNone(link.receive())
+        self.assertLessEqual(len(link._buf), SerialLink.MAX_BUFFER)
 
 
 if __name__ == "__main__":

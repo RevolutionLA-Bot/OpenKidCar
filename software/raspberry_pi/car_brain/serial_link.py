@@ -8,6 +8,9 @@ from .protocol.frame import decode, encode
 
 
 class SerialLink:
+    # 协议单帧最大 128 字节；这里留足余量，只防无换行垃圾把内存撑爆
+    MAX_BUFFER = 4096
+
     def __init__(self, serial_obj):
         """serial_obj：pyserial 串口对象，或实现了 read(size)/write(bytes) 的模拟对象。"""
         self.ser = serial_obj
@@ -32,3 +35,6 @@ class SerialLink:
             if not chunk:
                 return None  # 当前无更多数据（读超时）
             self._buf += chunk
+            if len(self._buf) > self.MAX_BUFFER:
+                # 长期收不到换行说明线路有垃圾数据：清空重新找帧头
+                self._buf = b""

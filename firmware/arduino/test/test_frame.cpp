@@ -9,6 +9,7 @@
 
 #include "crc8.h"
 #include "frame.h"
+#include "hal/wheel_speed.h"
 
 // ---- 固件测试钩子前向声明（src/main.cpp，UNIT_TEST 时暴露）----
 extern "C" {
@@ -20,6 +21,8 @@ int test_get_strip_mode(void);
 int test_get_steer(void);
 bool test_get_brake(void);
 bool test_get_ebrk(void);
+int test_compute_motor_pwm(int throttle, int brake, int gear, int wheel,
+                           bool brake_cmd, bool ebrk, bool failsafe);
 void test_reset(void);
 }
 
@@ -237,6 +240,39 @@ void test_unknown(void) {
   TEST_ASSERT_EQUAL_INT(2, test_get_gear());  // 不崩溃、状态不变
 }
 
+// ---- 轮速换算（500ms 采样窗）----
+void test_wheel_speed_conversion(void) {
+  // 500ms 内 5 个脉冲 ≈ 10.06 km/h；12 个脉冲 ≈ 24.14 km/h
+  TEST_ASSERT_FLOAT_WITHIN(0.3f, 10.06f, wheelspeed::kph(5, 500));
+  TEST_ASSERT_FLOAT_WITHIN(0.5f, 24.14f, wheelspeed::kph(12, 500));
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, wheelspeed::kph(0, 500));
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, wheelspeed::kph(5, 0));
+}
+
+// ---- 物理刹车/急刹/失效安全必须最高优先级 ----
+void test_motor_safety_priority(void) {
+  TEST_ASSERT_EQUAL_INT(0, test_compute_motor_pwm(100, 0, 4, 0, false, false, true));
+  TEST_ASSERT_EQUAL_INT(0, test_compute_motor_pwm(100, 0, 4, 0, false, true, false));
+  TEST_ASSERT_EQUAL_INT(0, test_compute_motor_pwm(100, 0, 4, 0, true, false, false));
+  TEST_ASSERT_EQUAL_INT(0, test_compute_motor_pwm(100, 6, 4, 0, false, false, false));
+}
+
+// ---- 档位限速与倒车方向 ----
+void test_motor_gear_limit(void) {
+  TEST_ASSERT_EQUAL_INT(40, test_compute_motor_pwm(100, 0, 1, 0, false, false, false));
+  TEST_ASSERT_EQUAL_INT(100, test_compute_motor_pwm(100, 0, 4, 0, false, false, false));
+  TEST_ASSERT_EQUAL_INT(-24, test_compute_motor_pwm(100, 0, -1, 0, false, false, false));
+  TEST_ASSERT_EQUAL_INT(0, test_compute_motor_pwm(100, 0, 5, 0, false, false, false));
+}
+
+// ---- 接近档位上限时按轮速裕量收油 ----
+void test_motor_wheel_derating(void) {
+  // 1 档上限 10km/h：9km/h 只剩 10% 裕量 → 40 * 0.2 = 8
+  TEST_ASSERT_EQUAL_INT(8, test_compute_motor_pwm(100, 0, 1, 9, false, false, false));
+  TEST_ASSERT_EQUAL_INT(0, test_compute_motor_pwm(100, 0, 1, 10, false, false, false));
+  TEST_ASSERT_EQUAL_INT(0, test_compute_motor_pwm(100, 0, 1, 12, false, false, false));
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_crc8_known_value);
@@ -265,5 +301,9 @@ int main(void) {
   RUN_TEST(test_steer_set);
   RUN_TEST(test_steer_invalid);
   RUN_TEST(test_unknown);
+  RUN_TEST(test_wheel_speed_conversion);
+  RUN_TEST(test_motor_safety_priority);
+  RUN_TEST(test_motor_gear_limit);
+  RUN_TEST(test_motor_wheel_derating);
   return UNITY_END();
 }

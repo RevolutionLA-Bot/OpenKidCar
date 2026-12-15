@@ -37,6 +37,14 @@ class Brain:
 
         # 待 ACK 确认的命令（简化：记最近一条，收到 ACK 即清除）
         self._pending_cmd = None
+        self._last_ack = 0.0
+
+        # 安全命令可靠重发（当前用于 EBRK；100ms 间隔，2s 超时）
+        self._reliable = None
+        self._reliable_lock = threading.Lock()
+
+        # 最后一次收到小脑任意有效帧的时间，用于离线检测
+        self._last_rx = time.monotonic()
 
         # 事件回调：on_event(事件名, 数据)
         self.on_event = None
@@ -55,8 +63,29 @@ class Brain:
         if cmd != C.PING:
             self._pending_cmd = cmd
 
+    def _send_reliable(self, cmd: str, params: str, interval: float = 0.1,
+                       timeout: float = 2.0):
+        """安全命令可靠投递：按 interval 重发，直到 timeout。
+
+        ACK 不带命令名，无法区分是哪条命令的应答；因此 EBRK 选择
+        “发满 2 秒”的策略。EBRK:ON/OFF 都是幂等的，重复发送是安全的。
+        新安全命令会覆盖旧命令（始终发送最新状态）。
+        """
+        now = time.monotonic()
+        with self._reliable_lock:
+            self._reliable = {
+                "cmd": cmd,
+                "params": params,
+                "interval": interval,
+                "next": now + interval,
+                "start": now,
+                "deadline": now + timeout,
+            }
+        self._send(cmd, params)
+
     # ================= 处理上行帧 =================
     def handle_frame(self, cmd: str, params: str):
+        self._last_rx = time.monotonic()
         if cmd == C.READY:
             self.cerebellum_online = True
             self._emit("ready", params)
@@ -68,6 +97,7 @@ class Brain:
             self.cerebellum_online = True
         elif cmd == C.ACK:
             self._pending_cmd = None
+            self._last_ack = time.monotonic()
             if params != "OK":
                 log.warning("小脑拒绝命令: %s", params)
             self._emit("ack", params)
@@ -87,36 +117,48 @@ class Brain:
 
     def _handle_btn(self, params: str):
         name, _, action = params.partition(",")
-        if action != "PRESS":
+        if action not in ("PRESS", "RELEASE"):
             return
+        is_press = action == "PRESS"
         if name == C.LIGHT_BTN:
+            if not is_press:
+                return
             self.light = not self.light
             self._send(C.LIGHT, "ON" if self.light else "OFF")
             self._emit("light", self.light)
         elif name == C.MUTE_BTN:
+            if not is_press:
+                return
             self.mute = not self.mute
             self._send(C.MUTE, "ON" if self.mute else "OFF")
             self._emit("mute", self.mute)
         elif name == C.EBRK_BTN:
             # 急刹 toggle：按下触发，再按解除
+            if not is_press:
+                return
             self.ebrk = not self.ebrk
-            self._send(C.EBRK, "ON" if self.ebrk else "OFF")
+            if self.ebrk:
+                self._send_reliable(C.EBRK, "ON")
+            else:
+                self._send_reliable(C.EBRK, "OFF")
             self._emit("ebrk", self.ebrk)
         elif name == C.STRIP_BTN:
             # 灯带：大脑决策切换，下发 STRIP 命令给小脑执行
+            if not is_press:
+                return
             self.strip = not self.strip
             self._send(C.STRIP, f"{1 if self.strip else 0},FFFFFF,100")
             self._emit("strip", self.strip)
         elif name == C.HORN_BTN:
-            self._emit("horn_btn")
+            self._emit("horn_btn", action)
         elif name == C.TALK_BTN:
-            self._emit("talk_btn")
+            self._emit("talk_btn", action)
         else:
             self._emit("button", params)
 
     # ================= 主动命令（供上层调用）=================
     def set_gear(self, gear: int):
-        if -1 <= gear <= 4:   # -1 = R 倒车，1-4 = 前进档
+        if gear == -1 or 1 <= gear <= 4:   # -1 = R 倒车，1-4 = 前进档
             self.gear = gear
             self._send(C.GEAR, str(gear))
 
@@ -131,12 +173,12 @@ class Brain:
     def remote_ebrake(self):
         """APP 远程急刹（最高优先级）。"""
         self.ebrk = True
-        self._send(C.EBRK, "ON")
+        self._send_reliable(C.EBRK, "ON")
 
     def release_ebrake(self):
         """APP 解除急刹（仅家长端授权）。"""
         self.ebrk = False
-        self._send(C.EBRK, "OFF")
+        self._send_reliable(C.EBRK, "OFF")
 
     def set_strip(self, mode: int, color: int = 0xFFFFFF, brightness: int = 100):
         """RGB 灯带：mode(0 关/1 常亮/2 呼吸...), color(0xRRGGBB), brightness(0-255)。"""
@@ -170,13 +212,39 @@ class Brain:
             self._heartbeat_thread.join(timeout=2)
 
     def _heartbeat_loop(self):
-        missed = 0
+        next_ping = time.monotonic()
         while self._running:
-            time.sleep(self.heartbeat_interval)
-            self.link.send(C.PING)
-            if not self.cerebellum_online:
-                missed += 1
-                if missed >= 3:
+            now = time.monotonic()
+
+            # 1) 心跳
+            if now >= next_ping:
+                self.link.send(C.PING)
+                next_ping = now + self.heartbeat_interval
+
+            # 2) 安全命令重发（EBRK 100ms 间隔，2s 截止）
+            with self._reliable_lock:
+                reliable = self._reliable
+            if reliable:
+                if now >= reliable["deadline"]:
+                    with self._reliable_lock:
+                        if self._reliable is reliable:
+                            self._reliable = None
+                    if self._last_ack < reliable["start"]:
+                        self._emit("ack_timeout", reliable["cmd"])
+                elif now >= reliable["next"]:
+                    self.link.send(reliable["cmd"], reliable["params"])
+                    with self._reliable_lock:
+                        if self._reliable is reliable:
+                            reliable["next"] = now + reliable["interval"]
+
+            # 3) 小脑离线检测：连续 3 个心跳周期没有任何有效帧
+            if now - self._last_rx > self.heartbeat_interval * 3:
+                if self.cerebellum_online:
+                    self.cerebellum_online = False
                     self._emit("offline")
             else:
-                missed = 0
+                if not self.cerebellum_online:
+                    self.cerebellum_online = True
+                    self._emit("online")
+
+            time.sleep(0.05)

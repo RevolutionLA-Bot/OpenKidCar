@@ -56,7 +56,7 @@ class MiniCerebellum:
 
     def start(self):
         self._thread.start()
-        threading.Timer(0.1, lambda: self.link.send(C.READY, "V0.3")).start()
+        threading.Timer(0.1, lambda: self.link.send(C.READY, "V0.4")).start()
         threading.Timer(0.6, lambda: self.link.send(C.BTN, f"{C.LIGHT_BTN},PRESS")).start()
 
     def _run(self):
@@ -140,7 +140,50 @@ class TestBrainLoop(unittest.TestCase):
         self.assertTrue(self.ceb.ebrk)
 
     def tearDown(self):
+        self.brain.stop()
         self.ceb.stop()
+
+
+class DummyLink:
+    """只记录发送内容的假串口，用于大脑单侧行为测试。"""
+
+    def __init__(self):
+        self.sent = []
+
+    def send(self, cmd, params=None):
+        self.sent.append((cmd, params))
+
+
+class TestBrainSide(unittest.TestCase):
+    def test_offline_detection(self):
+        events = []
+        brain = Brain(DummyLink(), heartbeat_interval=0.05)
+        brain.on_event = lambda ev, data: events.append(ev)
+        brain.start()
+        try:
+            time.sleep(0.3)
+        finally:
+            brain.stop()
+        self.assertFalse(brain.cerebellum_online)
+        self.assertIn("offline", events)
+
+    def test_ebrake_retry(self):
+        link = DummyLink()
+        brain = Brain(link, heartbeat_interval=1.0)
+        brain.start()
+        try:
+            brain.remote_ebrake()
+            time.sleep(0.35)
+        finally:
+            brain.stop()
+        ebrk_on = [p for c, p in link.sent if c == C.EBRK and p == "ON"]
+        self.assertGreaterEqual(len(ebrk_on), 3)  # 首发 + 100ms 重发
+
+    def test_button_release_ignored_for_toggle(self):
+        brain = Brain(DummyLink())
+        brain.light = False
+        brain._handle_btn(f"{C.LIGHT_BTN},RELEASE")
+        self.assertFalse(brain.light)
 
 
 if __name__ == "__main__":

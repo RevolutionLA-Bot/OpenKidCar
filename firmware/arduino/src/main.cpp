@@ -35,11 +35,12 @@ static bool  g_horn = false;      // 鸣笛状态
 // 失联失效安全（P1-2）：超过该毫秒数未收到大脑任何命令 → 自动降速停车
 static const unsigned long HEARTBEAT_TIMEOUT_MS = 3000;  // 3 秒
 static unsigned long g_last_cmd_ms = 0;   // 上次收到命令的时间
-static bool g_failsafe = false;           // 是否处于失效安全降速
 
 // 档位对应的速度上限（km/h）
 static const int GEAR_SPEED_MAX[] = {0, 10, 15, 20, 25};
 static const int R_SPEED_MAX = 6;  // R 档倒车速度上限（km/h），慢速安全
+// 物理刹车踏板死区：A1 读数超过该百分比即视为踩下，优先切断动力
+static const int BRAKE_PEDAL_DEADZONE_PCT = 5;
 
 // 上行状态上报周期
 static const unsigned long STAT_INTERVAL_MS = 100;  // 10Hz
@@ -74,9 +75,8 @@ static int adc_to_throttle_pct(void) {
   return (int)((long)hal_analog_throttle() * 100 / 1023);
 }
 
-static int gear_max_speed(void) {
-  if (g_gear == -1) return R_SPEED_MAX;   // R 档
-  return GEAR_SPEED_MAX[g_gear];
+static int adc_to_brake_pct(void) {
+  return (int)((long)hal_analog_brake() * 100 / 1023);
 }
 
 static int estimate_speed(void) {
@@ -86,29 +86,32 @@ static int estimate_speed(void) {
   return speed * dir;
 }
 
+// 24V 系统：A3 经 30K:4.7K 分压到 0-3.3V，ADC 10bit / 5V 参考
+// Vbat = adc/1023 * 5.0 * (30+4.7)/4.7，换算成 0.1V 即 adc*361/1000
 static int adc_to_voltage_x10(void) {
-  // A3 分压采样，标定后替换
-  return (int)((long)hal_analog_voltage() * 120 / 1023);  // 单位 0.1V
+  return (int)((long)hal_analog_voltage() * 361L / 1000L);  // 单位 0.1V
 }
 
 static int adc_to_temp(void) {
   return (int)((long)hal_analog_temp() * 100 / 1023);     // 单位 ℃（粗略）
 }
 
+// A5 预留 0-30A 霍尔电流传感器，标定后按实际传感器替换
 static int adc_to_current_x10(void) {
-  return (int)((long)hal_analog_current() * 20 / 1023);   // 单位 0.1A
+  return (int)((long)hal_analog_current() * 300L / 1023L);  // 单位 0.1A
 }
 
 // ================= 上报状态 =================
 static void report_status(void) {
   char params[64];
-  snprintf(params, sizeof(params), "%d,%d,%d,%d.%d,%d,%d.%d",
+  snprintf(params, sizeof(params), "%d,%d,%d,%d.%d,%d,%d.%d,%d",
            estimate_speed(),
            adc_to_throttle_pct(),
            g_gear,
            adc_to_voltage_x10() / 10, adc_to_voltage_x10() % 10,
            adc_to_temp(),
-           adc_to_current_x10() / 10, adc_to_current_x10() % 10);
+           adc_to_current_x10() / 10, adc_to_current_x10() % 10,
+           adc_to_brake_pct());
   send_frame(cmd::STAT, params);
 }
 
@@ -227,58 +230,65 @@ static bool poll_button(Button* b) {
   if (cur != b->last && now - b->last_change >= DEBOUNCE_MS) {
     b->last = cur;
     b->last_change = now;
-    // 仅在"按下"瞬间上报（上升沿）
-    if (cur) {
-      char params[32];
-      snprintf(params, sizeof(params), "%s,PRESS", b->name);
-      send_frame(cmd::BTN, params);
-    }
+    char params[32];
+    snprintf(params, sizeof(params), "%s,%s", b->name, cur ? "PRESS" : "RELEASE");
+    send_frame(cmd::BTN, params);
     return true;
   }
   return false;
 }
 
-// ================= 油门动力输出（含档位限速闭环）=================
-// 基于真实轮速（hal_read_speed_kph）的比例限速：
-//   - 速度接近档位上限时线性收油门
-//   - 达到上限则不再增加动力，维持微小的巡航油门保持速度
-//   - 超上限（下坡等）则松油门由摩擦自然降速
-static void drive_motor(void) {
-  int thr = adc_to_throttle_pct();
-  // 失效安全（P1-2）：超过 3 秒未收到大脑命令 → 自动停车
-  if (hal_millis() - g_last_cmd_ms > HEARTBEAT_TIMEOUT_MS) {
-    g_failsafe = true;
-    hal_set_motor(0);
-    return;
+// ================= 油门动力输出（含物理刹车 + 档位限速闭环）=================
+// 纯函数：输入踏板/档位/轮速/安全状态，输出 -100..100 的电机 PWM。
+// 物理刹车、急刹、缓刹、失效安全优先级最高；其余按档位和轮速限速。
+// 纯函数便于在 native 单元测试里覆盖各种边界，不依赖真实 ADC。
+static int compute_motor_pwm(int throttle_pct, int brake_pct, int gear,
+                             int wheel_kph, bool brake_cmd, bool ebrk,
+                             bool failsafe) {
+  if (failsafe || ebrk || brake_cmd || brake_pct > BRAKE_PEDAL_DEADZONE_PCT) {
+    return 0;
   }
-  if (g_ebrk || g_brake) {
-    hal_set_motor(0);
-    return;
-  }
+  if (gear < -1 || gear == 0 || gear > 4) return 0;
+  int limit = (gear == -1) ? R_SPEED_MAX : GEAR_SPEED_MAX[gear];
+  if (limit <= 0) return 0;
 
   // 档位基础限速（软件上限，油门 % × 档位上限比例）
-  int capped = thr * gear_max_speed() / 25;
+  int capped = throttle_pct * limit / 25;
   if (capped > 100) capped = 100;
 
   // 轮速闭环：用真实速度做二次限速（安全功能，防下坡/坡顶超速）
-  int limit = gear_max_speed();
-  int wheel = hal_read_speed_kph();       // 真实轮速 km/h（无符号）
-  if (limit > 0 && wheel > 0) {
-    // 剩余速度裕量比例：<0 说明已超限，>1 说明接近但未够
-    float margin = (float)(limit - wheel) / (float)limit;
+  if (wheel_kph > 0) {
+    float margin = (float)(limit - wheel_kph) / (float)limit;
     if (margin <= 0.0f) {
-      // 超速（如长下坡）：几乎不给动力，保持极小油门防完全失控
+      // 超速（如长下坡）：切断动力，由摩擦/机械刹车自然降速
       capped = 0;
-    } else if (margin < 0.5f && thr > capped) {
-      // 接近上限：按下限的裕量比例收油门（capped 已含档位上限）
+    } else if (margin < 0.5f) {
+      // 接近上限：按剩余裕量线性收油门
       capped = (int)(capped * (margin * 2.0f));
       if (capped < 0) capped = 0;
     }
   }
 
   // R 档倒车：负值（双向电调反向）
-  if (g_gear == -1) capped = -capped;
-  hal_set_motor(capped);
+  if (gear == -1) capped = -capped;
+  return capped;
+}
+
+static void drive_motor(void) {
+  int throttle = adc_to_throttle_pct();
+  int brake = adc_to_brake_pct();
+  // 失效安全（P1-2）：超过 3 秒未收到大脑命令 → 自动停车
+  bool failsafe = (hal_millis() - g_last_cmd_ms > HEARTBEAT_TIMEOUT_MS);
+
+  int pwm = compute_motor_pwm(throttle, brake, g_gear, hal_read_speed_kph(),
+                              g_brake, g_ebrk, failsafe);
+  hal_set_motor(pwm);
+
+  // 刹车灯：物理踏板深度优先映射亮度；缓刹/急刹保持最亮
+  int light = 0;
+  if (g_ebrk || g_brake) light = 255;
+  else if (brake > BRAKE_PEDAL_DEADZONE_PCT) light = brake * 255 / 100;
+  hal_set_brake_light((uint8_t)light);
 }
 
 // ================= 入口 =================
@@ -293,7 +303,7 @@ void setup() {
   hal_serial_begin(115200);
   // 上电就绪通知大脑
   hal_delay(100);  // 等待串口稳定
-  send_frame(cmd::READY, "V0.3");
+  send_frame(cmd::READY, "V0.4");
 }
 
 void loop() {
@@ -313,7 +323,6 @@ void loop() {
       char cmd_buf[32], params_buf[96];
       if (frame_decode(g_line, cmd_buf, sizeof(cmd_buf), params_buf, sizeof(params_buf))) {
         g_last_cmd_ms = hal_millis();   // 收到任意有效帧 = 心跳（失效安全用）
-        g_failsafe = false;
         handle_command(cmd_buf, params_buf);
       }
       g_line_len = 0;
@@ -367,6 +376,10 @@ int test_get_steer(void) { return g_steer; }
 bool test_get_brake(void) { return g_brake; }
 bool test_get_ebrk(void) { return g_ebrk; }
 void test_set_ebrk(bool v) { g_ebrk = v; }
+int test_compute_motor_pwm(int throttle, int brake, int gear, int wheel,
+                           bool brake_cmd, bool ebrk, bool failsafe) {
+  return compute_motor_pwm(throttle, brake, gear, wheel, brake_cmd, ebrk, failsafe);
+}
 void test_reset(void) { g_gear = 2; g_light = false; g_mute = 0;
   g_steer = 90; g_strip_mode = 0; g_brake = false; g_ebrk = false; g_horn = false; }
 }
