@@ -186,6 +186,14 @@ class TestBrainSide(unittest.TestCase):
         brain._handle_btn(f"{C.LIGHT_BTN},RELEASE")
         self.assertFalse(brain.light)
 
+    def test_invalid_gear_ignored(self):
+        link = DummyLink()
+        brain = Brain(link)
+        brain.set_gear(0)
+        brain.set_gear(5)
+        self.assertEqual(2, brain.gear)
+        self.assertEqual([], [c for c, _ in link.sent if c == C.GEAR])
+
 
 if __name__ == "__main__":
     unittest.main()

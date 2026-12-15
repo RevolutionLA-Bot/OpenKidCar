@@ -128,6 +128,15 @@ def require_auth_middleware():
     return auth_mw
 
 
+def _as_int(value, allowed):
+    """把外部输入转成整数并校验白名单；非法输入返回 None。"""
+    try:
+        v = int(value)
+    except (TypeError, ValueError):
+        return None
+    return v if v in allowed else None
+
+
 class RealCerebellum:
     """真实小脑适配器：命令发给 Arduino，从大脑收到的 STAT 解析状态。
 
@@ -275,23 +284,36 @@ class TwinCore:
     def handle_kid_command(self, msg):
         t = msg.get("type")
         if t == "btn":
-            self.ceb.press_button(msg["name"])
+            name = msg.get("name")
+            if isinstance(name, str) and name:
+                self.ceb.press_button(name)
         elif t == "throttle":
-            self.ceb.set_throttle(msg["value"])
+            try:
+                self.ceb.set_throttle(float(msg.get("value")))
+            except (TypeError, ValueError):
+                return
         elif t == "brake":
-            self.ceb.set_brake(msg["value"])
+            try:
+                self.ceb.set_brake(float(msg.get("value")))
+            except (TypeError, ValueError):
+                return
         elif t == "gear":
-            self.brain.set_gear(msg["value"])
+            g = _as_int(msg.get("value"), {-1, 1, 2, 3, 4})
+            if g is not None:
+                self.brain.set_gear(g)
         elif t == "steer":
-            self.ceb.set_steer(msg["value"])
+            try:
+                self.ceb.set_steer(float(msg.get("value")))
+            except (TypeError, ValueError):
+                return
         elif t == "light":
-            self.brain.set_light(bool(msg["value"]))
+            self.brain.set_light(bool(msg.get("value")))
         elif t == "mute":
-            self.brain.set_mute(bool(msg["value"]))
+            self.brain.set_mute(bool(msg.get("value")))
         elif t == "strip":
-            self.brain.set_strip(1 if msg["value"] else 0)
+            self.brain.set_strip(1 if msg.get("value") else 0)
         elif t == "horn":
-            self.ceb.set_horn(bool(msg["value"]))
+            self.ceb.set_horn(bool(msg.get("value")))
         elif t == "voice":
             self.toggle_voice()
 
@@ -307,13 +329,16 @@ class TwinCore:
             self.log("📱 家长解除急刹")
         elif t == "gear":
             # 家长远程设置档位（F-DRV-04 / F-APP-01），-1=R倒车
-            g = int(msg["value"])
+            g = _as_int(msg.get("value"), {-1, 1, 2, 3, 4})
+            if g is None:
+                return
             self.brain.set_gear(g)
             self.log(f"📱 家长设置档位 → {'R' if g == -1 else 'D' + str(g)}")
         elif t == "seat":
             # 家长远程上下电（F-PWR-01/02 模拟）
-            self.ceb.set_seat(bool(msg["value"]))
-            self.log(f"📱 家长{'上电' if msg['value'] else '下电'}")
+            on = bool(msg.get("value"))
+            self.ceb.set_seat(on)
+            self.log(f"📱 家长{'上电' if on else '下电'}")
 
     # ---------- 语音识别（vosk，可选） ----------
     def toggle_voice(self):
@@ -654,7 +679,10 @@ async def control_handler(request):
     elif action == "mute":
         brain.set_mute(bool(value))
     elif action == "gear":
-        brain.set_gear(int(value))
+        g = _as_int(value, {-1, 1, 2, 3, 4})
+        if g is None:
+            return web.json_response({"ok": False, "error": "invalid gear"}, status=400)
+        brain.set_gear(g)
     elif action == "horn":
         brain.set_horn(bool(value))
     elif action == "ebrk":
