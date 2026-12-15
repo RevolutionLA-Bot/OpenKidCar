@@ -186,6 +186,27 @@ class TestBrainSide(unittest.TestCase):
         brain._handle_btn(f"{C.LIGHT_BTN},RELEASE")
         self.assertFalse(brain.light)
 
+    def test_online_event_on_valid_frame(self):
+        events = []
+        brain = Brain(DummyLink())
+        brain.on_event = lambda ev, data: events.append(ev)
+        brain.handle_frame(C.PONG, "")
+        self.assertTrue(brain.cerebellum_online)
+        self.assertIn("online", events)
+
+    def test_release_ebrake_retry(self):
+        link = DummyLink()
+        brain = Brain(link, heartbeat_interval=1.0)
+        brain.start()
+        try:
+            brain.release_ebrake()
+            time.sleep(0.25)
+        finally:
+            brain.stop()
+        ebrk_off = [p for c, p in link.sent if c == C.EBRK and p == "OFF"]
+        self.assertGreaterEqual(len(ebrk_off), 2)
+        self.assertFalse(brain.ebrk)
+
     def test_invalid_gear_ignored(self):
         link = DummyLink()
         brain = Brain(link)
