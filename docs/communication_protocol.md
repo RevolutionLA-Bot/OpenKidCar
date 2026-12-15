@@ -123,7 +123,7 @@ uint8_t crc8(const char* data, size_t len) {
 |---|---|---|---|
 | `STAT` | 速度,油门,档位,电压,温度,电流,刹车 | 状态上报 | `STAT:12,55,3,24.6,32,3.2,0` |
 | `BTN` | 按钮名,PRESS/RELEASE | 按钮事件 | `BTN:LIGHT_BTN,PRESS` |
-| `SEAT` | ON / OFF | 就座 / 离座 | `SEAT:ON` |
+| `SEAT` | ON / OFF | 就座 / 离座（V0.4 固件已接 A2 并上报） | `SEAT:ON` |
 | `EBRK` | ON | 急刹被触发 | `EBRK:ON` |
 | `PONG` | - | 心跳响应 | `PONG` |
 | `ACK` | OK / ERR:原因 | 命令应答 | `ACK:OK` |

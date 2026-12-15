@@ -42,6 +42,12 @@ static const int R_SPEED_MAX = 6;  // R 档倒车速度上限（km/h），慢速
 // 物理刹车踏板死区：A1 读数超过该百分比即视为踩下，优先切断动力
 static const int BRAKE_PEDAL_DEADZONE_PCT = 5;
 
+// 坐姿检测：A2 压力传感器，超过阈值并稳定 300ms 才上报，避免颠簸误触发
+static const int SEAT_ADC_THRESHOLD = 400;
+static const unsigned long SEAT_DEBOUNCE_MS = 300;
+static bool g_seat = false;
+static unsigned long g_seat_changed_ms = 0;
+
 // 上行状态上报周期
 static const unsigned long STAT_INTERVAL_MS = 100;  // 10Hz
 
@@ -77,6 +83,10 @@ static int adc_to_throttle_pct(void) {
 
 static int adc_to_brake_pct(void) {
   return (int)((long)hal_analog_brake() * 100 / 1023);
+}
+
+static bool seat_state_from_adc(int adc) {
+  return adc > SEAT_ADC_THRESHOLD;
 }
 
 static int estimate_speed(void) {
@@ -214,6 +224,16 @@ static void handle_command(const char* c, const char* p) {
   send_ack_err("UNKNOWN");
 }
 
+// ================= 坐姿检测 =================
+static void poll_seat(void) {
+  bool raw = seat_state_from_adc(hal_analog_seat());
+  if (raw != g_seat && hal_millis() - g_seat_changed_ms >= SEAT_DEBOUNCE_MS) {
+    g_seat = raw;
+    g_seat_changed_ms = hal_millis();
+    send_frame(cmd::SEAT, g_seat ? "ON" : "OFF");
+  }
+}
+
 // ================= 按钮边缘检测 =================
 struct Button {
   const char* name;      // BTN 命令按钮名
@@ -342,6 +362,9 @@ void loop() {
     poll_button(&buttons[i]);
   }
 
+  // ---- 坐姿检测 ----
+  poll_seat();
+
   // ---- 急刹检测（本地兜底，不依赖大脑）----
   if (buttons[4].last && !g_ebrk) {
     g_ebrk = true;
@@ -380,6 +403,7 @@ int test_compute_motor_pwm(int throttle, int brake, int gear, int wheel,
                            bool brake_cmd, bool ebrk, bool failsafe) {
   return compute_motor_pwm(throttle, brake, gear, wheel, brake_cmd, ebrk, failsafe);
 }
+bool test_seat_from_adc(int adc) { return seat_state_from_adc(adc); }
 void test_reset(void) { g_gear = 2; g_light = false; g_mute = 0;
   g_steer = 90; g_strip_mode = 0; g_brake = false; g_ebrk = false; g_horn = false; }
 }

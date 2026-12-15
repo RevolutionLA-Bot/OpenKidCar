@@ -23,6 +23,7 @@ bool test_get_brake(void);
 bool test_get_ebrk(void);
 int test_compute_motor_pwm(int throttle, int brake, int gear, int wheel,
                            bool brake_cmd, bool ebrk, bool failsafe);
+bool test_seat_from_adc(int adc);
 void test_reset(void);
 }
 
@@ -257,6 +258,14 @@ void test_motor_safety_priority(void) {
   TEST_ASSERT_EQUAL_INT(0, test_compute_motor_pwm(100, 6, 4, 0, false, false, false));
 }
 
+// ---- 坐姿阈值 ----
+void test_seat_threshold(void) {
+  TEST_ASSERT_FALSE(test_seat_from_adc(0));
+  TEST_ASSERT_FALSE(test_seat_from_adc(400));
+  TEST_ASSERT_TRUE(test_seat_from_adc(401));
+  TEST_ASSERT_TRUE(test_seat_from_adc(1023));
+}
+
 // ---- 档位限速与倒车方向 ----
 void test_motor_gear_limit(void) {
   TEST_ASSERT_EQUAL_INT(40, test_compute_motor_pwm(100, 0, 1, 0, false, false, false));
@@ -305,5 +314,6 @@ int main(void) {
   RUN_TEST(test_motor_safety_priority);
   RUN_TEST(test_motor_gear_limit);
   RUN_TEST(test_motor_wheel_derating);
+  RUN_TEST(test_seat_threshold);
   return UNITY_END();
 }

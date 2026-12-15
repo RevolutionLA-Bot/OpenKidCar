@@ -258,6 +258,9 @@ class TwinCore:
         }
         if event in msgs:
             self.log(msgs[event])
+        if event == "seat":
+            self.ceb.seat = bool(data)
+            self.log(f"就座 -> {'ON' if data else 'OFF'}")
         if event == "offline":
             self.log("⚠️ 小脑离线，已进入安全停车")
         elif event == "online":
