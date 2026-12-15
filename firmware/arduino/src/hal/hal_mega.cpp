@@ -13,6 +13,7 @@
 #include "hal.h"
 #include "wheel_speed.h"
 
+#include <Adafruit_NeoPixel.h>
 #include <Arduino.h>
 #include <Servo.h>
 
@@ -37,12 +38,14 @@ static const int PIN_HEADLIGHT = 2;
 static const int PIN_BRAKE_LIGHT = 3;
 static const int PIN_TURN_L   = 4;
 static const int PIN_TURN_R   = 5;
-// D11 = RGB 灯带（WS2812B），需 NeoPixel 库，见 hal_set_strip
+static const int PIN_STRIP = 11;      // RGB 灯带（WS2812B）
+static const int STRIP_LEDS = 60;     // 1 米 60 灯/米
 static const int PIN_WHEELSPEED = 21;   // 轮速传感器（Hall/编码器），外部中断 INT2
 
 // ---- 电机电调 + 转向舵机 ----
 static Servo g_esc;      // D9 电调（双向，标准 1000-2000us 脉宽）
 static Servo g_steer;    // D10 转向舵机（标准 0-180°）
+static Adafruit_NeoPixel g_strip(STRIP_LEDS, PIN_STRIP, NEO_GRB + NEO_KHZ800);
 
 // ESC 脉宽范围（双向电调）：1000=全倒 1500=停 2000=全进
 static const int ESC_NEUTRAL_US = 1500;
@@ -74,6 +77,11 @@ void hal_init(void) {
   // 舵机 + 电调引脚共用 Timer（Mega 可用，多定时器）
   g_steer.attach(PIN_STEER, 1000, 2000);
   g_esc.attach(PIN_MOTOR, 1000, 2000);
+
+  // 灯带上电先清零，避免复位后残留旧颜色
+  g_strip.begin();
+  g_strip.clear();
+  g_strip.show();
 }
 
 unsigned long hal_millis(void) { return millis(); }
@@ -127,11 +135,19 @@ void hal_set_turn(char dir) {
 }
 
 void hal_set_strip(int mode, uint32_t color, uint8_t brightness) {
-  // TODO: 接入 WS2812B 灯带（NeoPixel 库）
-  // 例：Adafruit_NeoPixel strip(60, PIN_STRIP, NEO_GRB + NEO_KHZ800);
-  //   strip.setBrightness(brightness);
-  //   strip.fill(color); strip.show();
-  (void)mode; (void)color; (void)brightness;
+  // 当前实现：0=关，>0=常亮。呼吸/流水等模式留待后续（需要按时间刷新）。
+  if (mode <= 0) {
+    g_strip.clear();
+    g_strip.show();
+    return;
+  }
+  uint8_t r = (color >> 16) & 0xFF;
+  uint8_t g = (color >> 8) & 0xFF;
+  uint8_t b = color & 0xFF;
+  g_strip.setBrightness(brightness);
+  uint32_t c = g_strip.Color(r, g, b);
+  for (int i = 0; i < STRIP_LEDS; i++) g_strip.setPixelColor(i, c);
+  g_strip.show();
 }
 
 // 轮速：每 500ms 统计一次霍尔脉冲 → 换算 km/h。
