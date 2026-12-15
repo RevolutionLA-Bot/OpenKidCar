@@ -666,6 +666,16 @@ async def no_cache(request, handler):
 
 
 # ================= 本地控制 API（干杯助手 MCP 工具 → 大脑） =================
+async def health_handler(request):
+    """本机健康检查：服务是否起来、当前模式、小脑在线状态。"""
+    return web.json_response({
+        "ok": True,
+        "mode": core.mode,
+        "online": core.brain.cerebellum_online,
+        "voice": core.voice_on,
+    })
+
+
 async def control_handler(request):
     """接收干杯助手 MCP 工具的控制命令，调用大脑执行。
     body: {"action": "light"|"strip"|"mute"|"gear"|"horn"|"ebrk", "value": ...}
@@ -709,6 +719,7 @@ def build_kid_app():
     # 小车端默认仅本地（127.0.0.1），不对外暴露；仅干杯助手桥接本机调用
     app = web.Application(middlewares=[no_cache])
     app.router.add_get("/ws", ws_kid_handler)
+    app.router.add_get("/healthz", health_handler)
     app.router.add_get("/", lambda r: web.FileResponse(os.path.join(KID_DIR, "index.html")))
     app.router.add_static("/static", KID_DIR)
     # 本地控制 API（供干杯助手 MCP 工具调用大脑）
