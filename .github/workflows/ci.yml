@@ -6,6 +6,13 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   python:
     runs-on: ubuntu-latest
@@ -32,6 +39,9 @@ jobs:
       - name: 固件 native 测试
         working-directory: firmware/arduino
         run: pio test -e native
+      - name: native 可执行程序构建
+        working-directory: firmware/arduino
+        run: pio run -e native
       - name: Mega2560 编译
         working-directory: firmware/arduino
         run: pio run -e mega2560
