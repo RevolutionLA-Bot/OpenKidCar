@@ -86,15 +86,17 @@ class Brain:
     # ================= 处理上行帧 =================
     def handle_frame(self, cmd: str, params: str):
         self._last_rx = time.monotonic()
-        if cmd == C.READY:
+        if not self.cerebellum_online:
             self.cerebellum_online = True
+            self._emit("online")
+        if cmd == C.READY:
             self._emit("ready", params)
             # 握手：向小脑重新同步当前状态
             self._send(C.GEAR, str(self.gear))
             self._send(C.LIGHT, "ON" if self.light else "OFF")
             self._send(C.MUTE, "ON" if self.mute else "OFF")
         elif cmd == C.PONG:
-            self.cerebellum_online = True
+            pass
         elif cmd == C.ACK:
             self._pending_cmd = None
             self._last_ack = time.monotonic()
@@ -237,14 +239,11 @@ class Brain:
                         if self._reliable is reliable:
                             reliable["next"] = now + reliable["interval"]
 
-            # 3) 小脑离线检测：连续 3 个心跳周期没有任何有效帧
+            # 3) 小脑离线检测：连续 3 个心跳周期没有任何有效帧。
+            #    online 只在收到有效帧时置位，避免启动瞬间误报“重新上线”。
             if now - self._last_rx > self.heartbeat_interval * 3:
                 if self.cerebellum_online:
                     self.cerebellum_online = False
                     self._emit("offline")
-            else:
-                if not self.cerebellum_online:
-                    self.cerebellum_online = True
-                    self._emit("online")
 
             time.sleep(0.05)

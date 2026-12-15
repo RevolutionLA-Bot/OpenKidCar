@@ -229,9 +229,9 @@ class TwinCore:
             self.ceb = CerebellumSim(self.cp)          # 小脑（虚拟）
             self.brain = Brain(SerialLink(self.bp))    # 大脑（真实决策）
         self.mode = "real" if real_serial else "sim"   # 运行模式：real=真实硬件, sim=仿真
-        self.brain.on_event = self._on_brain_event
-        self.brain.start()
 
+        # 先把事件出口准备好，再启动大脑线程；否则心跳/上线事件可能在
+        # outbox 创建之前触发，导致后端启动竞态。
         self.kid_clients = set()       # 小车端 WebSocket
         self.parent_clients = set()    # 家长端 WebSocket
         self.outbox = queue.Queue(maxsize=4)   # ("state"|"log", data)，有界：状态帧可丢，积压不可接受
@@ -245,6 +245,9 @@ class TwinCore:
         self.gps_sat = 11
         self.gps_history = []      # 轨迹历史（轨迹回放用，限 500 点）
         self.gps_history_limit = 500
+
+        self.brain.on_event = self._on_brain_event
+        self.brain.start()
 
     # ---------- 大脑事件 ----------
     def _on_brain_event(self, event, data):

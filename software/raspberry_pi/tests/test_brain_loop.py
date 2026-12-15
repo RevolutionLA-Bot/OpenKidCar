@@ -159,6 +159,7 @@ class TestBrainSide(unittest.TestCase):
         events = []
         brain = Brain(DummyLink(), heartbeat_interval=0.05)
         brain.on_event = lambda ev, data: events.append(ev)
+        brain.handle_frame(C.PONG, "")  # 先确认在线，再让链路“失联”
         brain.start()
         try:
             time.sleep(0.3)
