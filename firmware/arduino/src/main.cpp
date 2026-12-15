@@ -18,6 +18,7 @@
 
 #include "commands.h"
 #include "frame.h"
+#include "hal/calibration.h"
 #include "hal/hal.h"
 
 // ================= 全局状态 =================
@@ -78,11 +79,11 @@ static void send_ack_err(const char* reason) {
 // 注意：AVR 的 int 只有 16 位，中间乘法一律用 long，防止整数溢出
 // 模拟换算，接入真实传感器后需重新标定（见 docs/hardware_io_map.md）
 static int adc_to_throttle_pct(void) {
-  return (int)((long)hal_analog_throttle() * 100 / 1023);
+  return cal::adc_pct(hal_analog_throttle());
 }
 
 static int adc_to_brake_pct(void) {
-  return (int)((long)hal_analog_brake() * 100 / 1023);
+  return cal::adc_pct(hal_analog_brake());
 }
 
 static bool seat_state_from_adc(int adc) {
@@ -96,19 +97,16 @@ static int estimate_speed(void) {
   return speed * dir;
 }
 
-// 24V 系统：A3 经 30K:4.7K 分压到 0-3.3V，ADC 10bit / 5V 参考
-// Vbat = adc/1023 * 5.0 * (30+4.7)/4.7，换算成 0.1V 即 adc*361/1000
 static int adc_to_voltage_x10(void) {
-  return (int)((long)hal_analog_voltage() * 361L / 1000L);  // 单位 0.1V
+  return cal::voltage_x10(hal_analog_voltage());
 }
 
 static int adc_to_temp(void) {
-  return (int)((long)hal_analog_temp() * 100 / 1023);     // 单位 ℃（粗略）
+  return cal::temp_c(hal_analog_temp());
 }
 
-// A5 预留 0-30A 霍尔电流传感器，标定后按实际传感器替换
 static int adc_to_current_x10(void) {
-  return (int)((long)hal_analog_current() * 300L / 1023L);  // 单位 0.1A
+  return cal::current_x10(hal_analog_current());
 }
 
 // ================= 上报状态 =================

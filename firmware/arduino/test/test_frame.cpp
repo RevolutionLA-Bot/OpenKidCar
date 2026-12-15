@@ -9,6 +9,7 @@
 
 #include "crc8.h"
 #include "frame.h"
+#include "hal/calibration.h"
 #include "hal/wheel_speed.h"
 
 // ---- 固件测试钩子前向声明（src/main.cpp，UNIT_TEST 时暴露）----
@@ -260,6 +261,15 @@ void test_motor_safety_priority(void) {
   TEST_ASSERT_EQUAL_INT(0, test_compute_motor_pwm(100, 6, 4, 0, false, false, false));
 }
 
+// ---- 24V ADC 标定 ----
+void test_calibration(void) {
+  TEST_ASSERT_EQUAL_INT(240, cal::voltage_x10(665));   // 24.0V
+  TEST_ASSERT_EQUAL_INT(369, cal::voltage_x10(1023));  // 36.9V
+  TEST_ASSERT_EQUAL_INT(150, cal::current_x10(512));   // 15.0A
+  TEST_ASSERT_EQUAL_INT(100, cal::adc_pct(1023));
+  TEST_ASSERT_EQUAL_INT(0, cal::adc_pct(0));
+}
+
 // ---- STAT 帧字段顺序与 24V 格式 ----
 void test_stat_format(void) {
   char out[64];
@@ -328,6 +338,7 @@ int main(void) {
   RUN_TEST(test_motor_safety_priority);
   RUN_TEST(test_motor_gear_limit);
   RUN_TEST(test_motor_wheel_derating);
+  RUN_TEST(test_calibration);
   RUN_TEST(test_stat_format);
   RUN_TEST(test_seat_threshold);
   return UNITY_END();
