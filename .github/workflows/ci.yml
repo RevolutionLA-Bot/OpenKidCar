@@ -23,6 +23,9 @@ jobs:
           python-version: "3.12"
       - name: 安装测试依赖
         run: pip install pyserial
+      - name: Python 语法编译检查
+        working-directory: software/raspberry_pi
+        run: python -m compileall -q car_brain digital_twin tools
       - name: 大脑单元测试
         working-directory: software/raspberry_pi
         run: python -m unittest discover -s tests -v
