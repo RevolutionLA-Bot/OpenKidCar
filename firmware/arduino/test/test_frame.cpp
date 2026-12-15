@@ -24,6 +24,8 @@ bool test_get_ebrk(void);
 int test_compute_motor_pwm(int throttle, int brake, int gear, int wheel,
                            bool brake_cmd, bool ebrk, bool failsafe);
 bool test_seat_from_adc(int adc);
+int test_format_stat(char* out, size_t n, int speed, int throttle, int gear,
+                     int volt_x10, int temp, int current_x10, int brake);
 void test_reset(void);
 }
 
@@ -258,6 +260,18 @@ void test_motor_safety_priority(void) {
   TEST_ASSERT_EQUAL_INT(0, test_compute_motor_pwm(100, 6, 4, 0, false, false, false));
 }
 
+// ---- STAT 帧字段顺序与 24V 格式 ----
+void test_stat_format(void) {
+  char out[64];
+  int n = test_format_stat(out, sizeof(out), 12, 55, 3, 246, 32, 32, 0);
+  TEST_ASSERT_GREATER_THAN(0, n);
+  TEST_ASSERT_EQUAL_STRING("12,55,3,24.6,32,3.2,0", out);
+
+  n = test_format_stat(out, sizeof(out), -3, 0, -1, 222, 30, 0, 8);
+  TEST_ASSERT_GREATER_THAN(0, n);
+  TEST_ASSERT_EQUAL_STRING("-3,0,-1,22.2,30,0.0,8", out);
+}
+
 // ---- 坐姿阈值 ----
 void test_seat_threshold(void) {
   TEST_ASSERT_FALSE(test_seat_from_adc(0));
@@ -314,6 +328,7 @@ int main(void) {
   RUN_TEST(test_motor_safety_priority);
   RUN_TEST(test_motor_gear_limit);
   RUN_TEST(test_motor_wheel_derating);
+  RUN_TEST(test_stat_format);
   RUN_TEST(test_seat_threshold);
   return UNITY_END();
 }

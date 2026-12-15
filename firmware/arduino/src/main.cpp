@@ -112,16 +112,23 @@ static int adc_to_current_x10(void) {
 }
 
 // ================= 上报状态 =================
+// 纯格式化函数，便于单测字段顺序（协议 V0.4）：
+// 速度,油门,档位,电压(0.1V),温度,电流(0.1A),刹车
+static int format_stat(char* out, size_t n, int speed, int throttle, int gear,
+                       int volt_x10, int temp, int current_x10, int brake) {
+  return snprintf(out, n, "%d,%d,%d,%d.%d,%d,%d.%d,%d",
+                  speed, throttle, gear,
+                  volt_x10 / 10, volt_x10 % 10,
+                  temp,
+                  current_x10 / 10, current_x10 % 10,
+                  brake);
+}
+
 static void report_status(void) {
   char params[64];
-  snprintf(params, sizeof(params), "%d,%d,%d,%d.%d,%d,%d.%d,%d",
-           estimate_speed(),
-           adc_to_throttle_pct(),
-           g_gear,
-           adc_to_voltage_x10() / 10, adc_to_voltage_x10() % 10,
-           adc_to_temp(),
-           adc_to_current_x10() / 10, adc_to_current_x10() % 10,
-           adc_to_brake_pct());
+  format_stat(params, sizeof(params), estimate_speed(), adc_to_throttle_pct(),
+              g_gear, adc_to_voltage_x10(), adc_to_temp(),
+              adc_to_current_x10(), adc_to_brake_pct());
   send_frame(cmd::STAT, params);
 }
 
@@ -404,6 +411,11 @@ int test_compute_motor_pwm(int throttle, int brake, int gear, int wheel,
   return compute_motor_pwm(throttle, brake, gear, wheel, brake_cmd, ebrk, failsafe);
 }
 bool test_seat_from_adc(int adc) { return seat_state_from_adc(adc); }
+int test_format_stat(char* out, size_t n, int speed, int throttle, int gear,
+                     int volt_x10, int temp, int current_x10, int brake) {
+  return format_stat(out, n, speed, throttle, gear, volt_x10, temp,
+                     current_x10, brake);
+}
 void test_reset(void) { g_gear = 2; g_light = false; g_mute = 0;
   g_steer = 90; g_strip_mode = 0; g_brake = false; g_ebrk = false; g_horn = false; }
 }
