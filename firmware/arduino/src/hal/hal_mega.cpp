@@ -74,9 +74,17 @@ void hal_init(void) {
   pinMode(PIN_WHEELSPEED, INPUT_PULLUP);
   attachInterrupt(digitalPinToInterrupt(PIN_WHEELSPEED), wheel_pulse_isr, FALLING);
 
+  // 上电先进入安全状态：灯全灭、刹车灯灭、电机中位、舵机回正
+  digitalWrite(PIN_HEADLIGHT, LOW);
+  digitalWrite(PIN_BRAKE_LIGHT, LOW);
+  digitalWrite(PIN_TURN_L, LOW);
+  digitalWrite(PIN_TURN_R, LOW);
+
   // 舵机 + 电调引脚共用 Timer（Mega 可用，多定时器）
   g_steer.attach(PIN_STEER, 1000, 2000);
   g_esc.attach(PIN_MOTOR, 1000, 2000);
+  g_steer.write(90);
+  g_esc.writeMicroseconds(ESC_NEUTRAL_US);
 
   // 灯带上电先清零，避免复位后残留旧颜色
   g_strip.begin();
