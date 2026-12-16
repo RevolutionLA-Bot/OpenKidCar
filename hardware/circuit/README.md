@@ -74,3 +74,15 @@
 - 原理图 PDF：[`OpenKidCar_UARTLevelShifter_schematic.pdf`](OpenKidCar_UARTLevelShifter_schematic.pdf)
 - 分组 BOM：[`OpenKidCar_UARTLevelShifter_BOM.csv`](OpenKidCar_UARTLevelShifter_BOM.csv)
 - PCB：60×45 mm 两层板，DRC 0 违例，ERC 0 错误
+
+
+---
+
+# IO 转接板 v0.1
+
+> KiCad 工程：[`hardware/pcb/OpenKidCar_IOBreakout/`](../pcb/OpenKidCar_IOBreakout/)。
+
+- 纯无源通孔板：J1 1×16 MegaIO + J2 按键 1×7 + J3 ESC 1×2 + J4 舵机 1×3（台架）+ J5 灯光 1×6 + J6 灯带 1×2。
+- 顶层直接扇出；底层 +5V 与 GND 铺铜；无有源器件、无大电流路径。
+- 原理图 PDF：[`OpenKidCar_IOBreakout_schematic.pdf`](OpenKidCar_IOBreakout_schematic.pdf)；BOM：[`OpenKidCar_IOBreakout_BOM.csv`](OpenKidCar_IOBreakout_BOM.csv)。
+- PCB 100×80 mm，**DRC 0 违例**，ERC 0 错误。
