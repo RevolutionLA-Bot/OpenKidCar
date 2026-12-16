@@ -41,6 +41,15 @@ function render(s) {
   // 在线
   setOnline(s.online);
 
+  // 保护故障位：1=低压 2=过流 4=过温
+  const fault = s.fault || 0;
+  const faultNames = [];
+  if (fault & 1) faultNames.push("低压");
+  if (fault & 2) faultNames.push("过流");
+  if (fault & 4) faultNames.push("过温");
+  $("chip-fault").style.display = fault ? "" : "none";
+  $("fault-text").textContent = faultNames.length ? faultNames.join("/") : "保护";
+
   // 车辆
   $("p-speed").textContent = Math.round(s.speed);
   $("p-gear").textContent = s.gear === -1 ? "R" : "D" + s.gear;   // R=-1

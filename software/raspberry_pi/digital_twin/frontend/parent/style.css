@@ -55,6 +55,8 @@ body::before {
 .chip.on .dot { background: var(--green); box-shadow: 0 0 10px var(--green); }
 .chip.off { color: var(--red); border-color: rgba(248,113,113,0.4); }
 .chip.off .dot { background: var(--red); box-shadow: 0 0 10px var(--red); }
+.chip.fault { color: var(--red); border-color: rgba(248,113,113,0.5); }
+.chip.fault .dot { background: var(--red); box-shadow: 0 0 10px var(--red); }
 .clock { font-family: var(--font-num); font-size: 14px; color: var(--cyan); }
 
 /* ============ 主堆叠（一屏） ============ */
