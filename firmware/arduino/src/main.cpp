@@ -52,6 +52,10 @@ static const int GEAR_SPEED_MAX[] = {0, 10, 15, 20, 25};
 static const int R_SPEED_MAX = 6;  // R 档倒车速度上限（km/h），慢速安全
 // 物理刹车踏板死区：A1 读数超过该百分比即视为踩下，优先切断动力
 static const int BRAKE_PEDAL_DEADZONE_PCT = 5;
+// 油门"回零"死区：解除急刹/失效安全恢复后，油门必须回到该百分比以内才重新给动力
+static const int THROTTLE_ZERO_DEADZONE_PCT = 5;
+// 等油门回零锁存：急刹/失效安全期间置位，油门回零才放行（防"家长一解除，孩子脚还踩着就窜出去"）
+static bool g_await_zero_throttle = false;
 
 // 坐姿检测：A2 压力传感器，超过阈值并稳定 300ms 才上报，避免颠簸误触发
 static const int SEAT_ADC_THRESHOLD = 400;
@@ -319,10 +323,21 @@ static int compute_motor_pwm(int throttle_pct, int brake_pct, int gear,
   return capped;
 }
 
+// 等油门回零锁存的状态机（纯函数）：
+//   急刹/失效安全期间恒为真；恢复后必须等油门回到死区内才放行。
+static bool update_await_zero(bool latch, bool ebrk, bool failsafe,
+                              int throttle_pct) {
+  if (ebrk || failsafe) return true;
+  if (latch && throttle_pct <= THROTTLE_ZERO_DEADZONE_PCT) return false;
+  return latch;
+}
+
 // 保护故障 + 安全状态 → 电机输出（纯函数，便于单测"故障必断动力"）
 static int drive_pwm(uint8_t faults, int throttle_pct, int brake_pct, int gear,
-                     int wheel_kph, bool brake_cmd, bool ebrk, bool failsafe) {
+                     int wheel_kph, bool brake_cmd, bool ebrk, bool failsafe,
+                     bool await_zero) {
   if (faults) return 0;
+  if (await_zero && throttle_pct > THROTTLE_ZERO_DEADZONE_PCT) return 0;
   return compute_motor_pwm(throttle_pct, brake_pct, gear, wheel_kph,
                            brake_cmd, ebrk, failsafe);
 }
@@ -330,13 +345,15 @@ static int drive_pwm(uint8_t faults, int throttle_pct, int brake_pct, int gear,
 static void drive_motor(void) {
   int throttle = adc_to_throttle_pct();
   int brake = adc_to_brake_pct();
-  // 失效安全（P1-2）：超过 3 秒未收到大脑命令 → 自动停车
   bool failsafe = failsafe_active(g_link_ok, hal_millis(), g_last_cmd_ms);
 
   g_faults = protection::evaluate(adc_to_voltage_x10(), adc_to_current_x10(),
                                   adc_to_temp(), sensors_ok());
+  g_await_zero_throttle = update_await_zero(g_await_zero_throttle, g_ebrk,
+                                            failsafe, throttle);
   int pwm = drive_pwm(g_faults, throttle, brake, g_gear,
-                      hal_read_speed_kph(), g_brake, g_ebrk, failsafe);
+                      hal_read_speed_kph(), g_brake, g_ebrk, failsafe,
+                      g_await_zero_throttle);
   hal_set_motor(pwm);
 
   // 刹车灯：物理踏板深度优先映射亮度；缓刹/急刹保持最亮
@@ -460,8 +477,12 @@ uint8_t test_protection_eval(int v, int i, int t, bool sensor_ok) {
   return protection::evaluate(v, i, t, sensor_ok);
 }
 int test_drive_pwm(uint8_t faults, int throttle, int brake, int gear, int wheel,
-                   bool brake_cmd, bool ebrk, bool failsafe) {
-  return drive_pwm(faults, throttle, brake, gear, wheel, brake_cmd, ebrk, failsafe);
+                   bool brake_cmd, bool ebrk, bool failsafe, bool await_zero) {
+  return drive_pwm(faults, throttle, brake, gear, wheel, brake_cmd, ebrk,
+                   failsafe, await_zero);
+}
+bool test_update_await_zero(bool latch, bool ebrk, bool failsafe, int throttle) {
+  return update_await_zero(latch, ebrk, failsafe, throttle);
 }
 void test_feed_serial(const char* s) {
   for (const char* p = s; *p; ++p) feed_serial_byte(*p);
@@ -476,7 +497,8 @@ bool test_failsafe_now(void) {
 }
 void test_reset(void) { g_gear = 2; g_light = false; g_mute = 0;
   g_steer = 90; g_strip_mode = 0; g_brake = false; g_ebrk = false; g_horn = false;
-  g_link_ok = false; g_last_cmd_ms = 0; g_line_len = 0; }
+  g_link_ok = false; g_last_cmd_ms = 0; g_line_len = 0;
+  g_await_zero_throttle = false; }
 }
 #elif !defined(UNIT_TEST)
 // native 正常构建：提供 main()（pio run -e native）

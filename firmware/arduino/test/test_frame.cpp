@@ -33,7 +33,8 @@ int test_format_stat(char* out, size_t n, int speed, int throttle, int gear,
                      uint8_t faults);
 uint8_t test_protection_eval(int v, int i, int t, bool sensor_ok);
 int test_drive_pwm(uint8_t faults, int throttle, int brake, int gear, int wheel,
-                   bool brake_cmd, bool ebrk, bool failsafe);
+                   bool brake_cmd, bool ebrk, bool failsafe, bool await_zero);
+bool test_update_await_zero(bool latch, bool ebrk, bool failsafe, int throttle);
 void test_feed_serial(const char* s);
 bool test_link_ok(void);
 bool test_failsafe_active(bool link_ok, unsigned long now_ms,
@@ -354,11 +355,43 @@ void test_sensor_fault_cuts_power(void) {
   // 故障位非 0 → 动力必须为 0（油门 100%、2 档、无其他安全条件）
   uint8_t f = test_protection_eval(240, 100, 30, false);
   TEST_ASSERT_BITS_HIGH(protection::SENSOR_FAULT, f);
-  TEST_ASSERT_EQUAL_INT(0, test_drive_pwm(f, 100, 0, 2, 0, false, false, false));
+  TEST_ASSERT_EQUAL_INT(0, test_drive_pwm(f, 100, 0, 2, 0, false, false, false, false));
   // 对照：无故障时同样的输入必须能出动力（证明不是把正常链路也判死）
   uint8_t ok = test_protection_eval(240, 100, 30, true);
   TEST_ASSERT_EQUAL_INT(0, ok);
-  TEST_ASSERT_GREATER_THAN(0, test_drive_pwm(ok, 100, 0, 2, 0, false, false, false));
+  TEST_ASSERT_GREATER_THAN(0, test_drive_pwm(ok, 100, 0, 2, 0, false, false, false, false));
+}
+
+// ============================================================
+// #10 解除急刹后必须"等油门回零"，防家长一解除、孩子脚还踩着就窜出去
+// ============================================================
+void test_ebrk_release_waits_for_zero_throttle(void) {
+  test_handle_command("EBRK", "ON");
+  TEST_ASSERT_TRUE(test_get_ebrk());
+  bool latch = test_update_await_zero(false, test_get_ebrk(), false, 50);
+  TEST_ASSERT_TRUE(latch);                    // 急刹期间锁存
+
+  test_handle_command("EBRK", "OFF");
+  TEST_ASSERT_FALSE(test_get_ebrk());
+  latch = test_update_await_zero(latch, test_get_ebrk(), false, 50);
+  TEST_ASSERT_TRUE(latch);                    // 已解除但油门还在 50% → 仍锁存
+  TEST_ASSERT_EQUAL_INT(0, test_drive_pwm(0, 50, 0, 2, 0, false, false, false, latch));
+
+  latch = test_update_await_zero(latch, false, false, 0);   // 油门回零 → 放行
+  TEST_ASSERT_FALSE(latch);
+  TEST_ASSERT_GREATER_THAN(0, test_drive_pwm(0, 50, 0, 2, 0, false, false, false, latch));
+}
+
+void test_failsafe_recovery_waits_for_zero_throttle(void) {
+  bool latch = test_update_await_zero(false, false, true, 50);   // 失效安全期间
+  TEST_ASSERT_TRUE(latch);
+  latch = test_update_await_zero(latch, false, false, 50);       // 链路恢复，油门仍 50%
+  TEST_ASSERT_TRUE(latch);
+  TEST_ASSERT_EQUAL_INT(0, test_drive_pwm(0, 50, 0, 2, 0, false, false, false, latch));
+
+  latch = test_update_await_zero(latch, false, false, 0);        // 油门回零 → 放行
+  TEST_ASSERT_FALSE(latch);
+  TEST_ASSERT_GREATER_THAN(0, test_drive_pwm(0, 50, 0, 2, 0, false, false, false, latch));
 }
 
 // ============================================================
@@ -481,6 +514,8 @@ int main(void) {
   RUN_TEST(test_failsafe_requires_link);
   RUN_TEST(test_motor_zero_before_first_frame);
   RUN_TEST(test_link_established_by_first_valid_frame);
+  RUN_TEST(test_ebrk_release_waits_for_zero_throttle);
+  RUN_TEST(test_failsafe_recovery_waits_for_zero_throttle);
   RUN_TEST(test_stat_format);
   RUN_TEST(test_seat_threshold);
   return UNITY_END();
