@@ -59,3 +59,18 @@
 - J1 的 +5V 只给低功耗传感器；灯带/4G 等大负载必须从 5V/10A 分路单独供电。
 - 该板只做输入保护，不包含 UART 电平转换、输出驱动和电源分配；这些留在主线束/后续扩展板。
 - 上电前用万用表确认 J2 极性、5.1V 稳压管方向（K 接信号、A 接 GND）。
+
+
+---
+
+# UART 电平转换模块 v0.1
+
+> KiCad 工程：[`hardware/pcb/OpenKidCar_UARTLevelShifter/`](../pcb/OpenKidCar_UARTLevelShifter/)。
+
+- 芯片：TXS0102DCT（双通道自动方向电平转换，VCCA=3.3V / VCCB=5V）
+- J1（1×4）接 Mega：+5V、GND、MEGA_TX1（D18）、MEGA_RX1（D19）
+- J2（1×4）接 Pi：+3.3V、GND、PI_TX（GPIO15/RXD）、PI_RX（GPIO14/TXD）
+- C1/C2 各 100nF 去耦；OE 接 3.3V 常使能
+- 原理图 PDF：[`OpenKidCar_UARTLevelShifter_schematic.pdf`](OpenKidCar_UARTLevelShifter_schematic.pdf)
+- 分组 BOM：[`OpenKidCar_UARTLevelShifter_BOM.csv`](OpenKidCar_UARTLevelShifter_BOM.csv)
+- PCB：60×45 mm 两层板，DRC 0 违例，ERC 0 错误

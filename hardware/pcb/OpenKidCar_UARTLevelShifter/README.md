@@ -1,0 +1,59 @@
+# OpenKidCar UART Level Shifter v0.1
+
+> Pi（3.3V）↔ Arduino Mega（5V）双向 UART 电平转换模块，用于协议 V0.5 串口链路。
+
+## 参数
+
+| 项目 | 值 |
+|---|---|
+| 尺寸 | 60 × 45 mm，2 层，FR4 1.6 mm |
+| 芯片 | U1 TXS0102DCT（双通道自动方向电平转换，SSOP-8 0.65mm） |
+| 电源 | VCCA = +3V3（Pi 侧），VCCB = +5V（Mega 侧）；两路各 100nF 去耦 |
+| 接口 | J1 1×4 Mega UART；J2 1×4 Pi UART；4×M3 安装孔 |
+| 过孔 | 0.4/0.2 mm（板级规则已设为最小 0.4/0.2 mm） |
+| 检查 | **PCB DRC 0 违例**；ERC 0 错误（仅引脚栅格警告） |
+
+## 引脚定义
+
+| 连接器 | 引脚 | 网络 | 连接到 |
+|---|---|---|---|
+| J1 MegaUART | 1 | +5V | Mega 5V |
+| | 2 | GND | 共地 |
+| | 3 | MEGA_TX1 | Mega D18（TX1） |
+| | 4 | MEGA_RX1 | Mega D19（RX1） |
+| J2 PiUART | 1 | +3V3 | Pi 3.3V（pin 1 或 17） |
+| | 2 | GND | 共地 |
+| | 3 | PI_TX | Pi GPIO15（RXD，接 Pi TX） |
+| | 4 | PI_RX | Pi GPIO14（TXD，接 Pi RX） |
+
+> 注意 TX/RX 交叉：Pi 的 TX 接 Mega 的 RX，Mega 的 TX 接 Pi 的 RX；本板已在内部完成映射。
+
+## 布线说明
+
+- U1 外侧引脚（1/4/5/8）在顶层直接出线，避开 0.65mm 间距内部扇出。
+- 电源/地（2/3/6/7）用焊盘内 0.4/0.2 过孔转到底层走线；底层铺 GND，安装孔周围禁铺。
+- TXS0102 的 OE（pin 6）直接接 +3V3，上电即使能。
+
+## 文件
+
+| 文件 | 说明 |
+|---|---|
+| `*.kicad_pro/sch/pcb` | KiCad 10 工程 |
+| `build_pcb.py` | 从零生成 PCB 的脚本 |
+| `manufacturing/gerbers/`、`manufacturing/drill/` | Gerber（8 个文件）与钻孔 |
+| `preview_top.png` | 3D 预览 |
+| `../../circuit/OpenKidCar_UARTLevelShifter_*` | 原理图 PDF/SVG、分组 BOM |
+
+## 重新生成与导出
+
+```bash
+"C:/Program Files/KiCad/10.0/bin/python.exe" hardware/pcb/OpenKidCar_UARTLevelShifter/build_pcb.py
+kicad-cli pcb export gerbers -o manufacturing/gerbers -l F.Cu,B.Cu,F.Mask,B.Mask,F.Silkscreen,B.Silkscreen,Edge.Cuts OpenKidCar_UARTLevelShifter.kicad_pcb
+kicad-cli pcb export drill -o manufacturing/drill --excellon-units mm OpenKidCar_UARTLevelShifter.kicad_pcb
+```
+
+## 边界
+
+- 仅用于 3.3V/5V 逻辑 UART；不传输电机/灯带大电流。
+- 3.3V 只作为电平参考，不要用 Mega 给 Pi 供电；两边必须共地。
+- 建议 115200 波特率；长线仍用双绞并远离电机动力线。

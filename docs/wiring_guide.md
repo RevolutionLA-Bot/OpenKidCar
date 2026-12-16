@@ -62,6 +62,12 @@
 > ⚠️ **共地必须连**，否则串口不通；只用 DC-DC 5V 供电，不要用 USB 线把两边电源接在一起。
 > ⚠️ TX/RX 与 GND 用双绞线，远离电机/电调线；Serial1 只跑协议，调试走 USB。
 
+**可直接使用 UART 电平转换模块**：[hardware/circuit/README.md](../hardware/circuit/README.md)（KiCad：`hardware/pcb/OpenKidCar_UARTLevelShifter/`）：
+
+- J1 接 Mega：+5V、GND、D18(TX1)、D19(RX1)
+- J2 接 Pi：+3.3V、GND、GPIO15(RXD)、GPIO14(TXD)
+- 模块内部 TX/RX 已交叉；两端必须共地，3.3V 只作参考，不要反过来给 Pi 供电。
+
 ---
 
 ## 3. Arduino 输出接线（执行器 + 灯）

@@ -115,7 +115,7 @@ GPIO15 (RXD) ◄────── 电平转换 ◄─ D18 (TX1)
 
 - 通信方式：UART 串口，波特率 115200
 - 协议定义：见 [communication_protocol.md](communication_protocol.md)
-- ⚠️ **电平转换**：Arduino(5V) → 树莓派(3.3V) 方向必须经双向电平转换模块，否则烧毁树莓派 GPIO。推荐 TXS0108E；BSS138 模块在 115200 下也可用。
+- ⚠️ **电平转换**：Arduino(5V) → 树莓派(3.3V) 方向必须经双向电平转换模块，否则烧毁树莓派 GPIO。可选用 [UART 电平转换模块 v0.1](../hardware/circuit/README.md)（TXS0102DCT，已做 DRC 0 违例 PCB）。
 - **共地**：树莓派 GND、电平转换 GND、Arduino GND 必须共地；只用 DC-DC 5V 供电，不通过 USB 互连供电。
 - **走线**：TX/RX 与 GND 用双绞线，远离电机/电调动力线；必要时用屏蔽线，屏蔽层仅在树莓派端接地。
 - **调试串口**：Serial1 只跑协议帧，调试日志走 Serial0（USB）。
