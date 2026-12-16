@@ -10,7 +10,9 @@ import pcbnew
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BOARD_PATH = os.path.join(HERE, "OpenKidCar_IOBreakout.kicad_pcb")
-LIB = r"C:\Program Files\KiCad\10.0\share\kicad\footprints"
+# 官方 KiCad 10 封装库；装在别处时用环境变量 KICAD_FOOTPRINT_DIR 指过去
+LIB = os.environ.get("KICAD_FOOTPRINT_DIR",
+                     r"C:\Program Files\KiCad\10.0\share\kicad\footprints")
 
 FP = {
     "J2": ("Connector_PinHeader_2.54mm.pretty", "PinHeader_1x02_P2.54mm_Vertical"),
@@ -18,6 +20,7 @@ FP = {
     "J6": ("Connector_PinHeader_2.54mm.pretty", "PinHeader_1x06_P2.54mm_Vertical"),
     "J7": ("Connector_PinHeader_2.54mm.pretty", "PinHeader_1x07_P2.54mm_Vertical"),
     "J16": ("Connector_PinHeader_2.54mm.pretty", "PinHeader_1x16_P2.54mm_Vertical"),
+    "R": ("Resistor_THT.pretty", "R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal"),
     "MH": ("MountingHole.pretty", "MountingHole_3.2mm_M3"),
 }
 
@@ -33,16 +36,23 @@ COMPS = {
     "J4": ("J3", "ServoBench", 94, 44, {1: "D10", 2: "+5V", 3: "GND"}),
     "J5": ("J6", "Lights", 94, 56, {
         1: "D2", 2: "D3", 3: "D4", 4: "D5", 5: "+5V", 6: "GND"}),
-    "J6": ("J2", "Strip", 56, 74, {1: "D11", 2: "GND"}),
+    "J6": ("J2", "Strip", 56, 74, {1: "D11_R", 2: "GND"}),
+    # 灯带数据线串 330R（docs/powertrain_sizing.md:171）；灯带 5V/电源地走分线盒，不进本板
+    "R1": ("R", "330", 30, 60, {1: "D11", 2: "D11_R"}),
     "H1": ("MH", "M3", 4, 3, {}),
     "H2": ("MH", "M3", 96, 3, {}),
     "H3": ("MH", "M3", 4, 77, {}),
     "H4": ("MH", "M3", 96, 77, {}),
 }
 NETS = ["+5V", "GND", "D22", "D23", "D24", "D25", "D26", "D27",
-        "D9", "D10", "D2", "D3", "D4", "D5", "D11"]
+        "D9", "D10", "D2", "D3", "D4", "D5", "D11", "D11_R"]
 
 board = pcbnew.NewBoard(BOARD_PATH)
+ds = board.GetDesignSettings()
+# 常规厂商能力：钻孔 >= 0.3 mm、环宽 >= 0.13 mm -> 过孔直径 >= 0.56 mm
+ds.m_ViasMinSize = pcbnew.FromMM(0.56)
+ds.m_MinThroughDrill = pcbnew.FromMM(0.3)
+ds.m_ViasMinAnnularWidth = pcbnew.FromMM(0.13)
 for x1, y1, x2, y2 in [(0, 0, 100, 0), (100, 0, 100, 80),
                        (100, 80, 0, 80), (0, 80, 0, 0)]:
     seg = pcbnew.PCB_SHAPE(board)
@@ -97,10 +107,13 @@ TOP = [
     (7, 94, 34, "D9"), (8, 94, 44, "D10"),
     (9, 94, 56, "D2"), (10, 94, 58.54, "D3"),
     (11, 94, 61.08, "D4"), (12, 94, 63.62, "D5"),
-    (13, 56, 74, "D11"),
 ]
 for pin, tx, ty, n in TOP:
     trk(10, j1y(pin), tx, ty, n)
+
+# 灯带数据线：J1.13 -> R1.1（330R）-> R1.2 -> J6.1
+trk(10, j1y(13), 30, 60, "D11")
+trk(40.16, 60, 56, 74, "D11_R")
 
 # 底层：+5V 从 J1.16 到 J4.2 / J5.5（x=98.5 绕过所有信号线）
 trk(10, 48.1, 12, 48.1, "+5V", 0.4, pcbnew.B_Cu)
@@ -111,33 +124,34 @@ trk(98.5, 66.16, 94, 66.16, "+5V", 0.4, pcbnew.B_Cu)
 trk(98.5, 79.2, 98.5, 46.54, "+5V", 0.4, pcbnew.B_Cu)
 trk(98.5, 46.54, 94, 46.54, "+5V", 0.4, pcbnew.B_Cu)
 
-# 底层 GND 铺铜 + 安装孔禁铺
-zone = pcbnew.ZONE(board)
-zone.SetLayer(pcbnew.B_Cu)
-zone.SetNet(net["GND"])
-zone.SetMinThickness(pcbnew.FromMM(0.25))
-outline = zone.Outline()
-outline.NewOutline()
-for x, y in [(0.5, 0.5), (99.5, 0.5), (99.5, 79.5), (0.5, 79.5)]:
-    outline.Append(pcbnew.VECTOR2I(pcbnew.FromMM(x), pcbnew.FromMM(y)))
-board.Add(zone)
-for hx, hy in [(4, 3), (96, 3), (4, 77), (96, 77)]:
-    keep = pcbnew.ZONE(board)
-    keep.SetLayer(pcbnew.B_Cu)
-    keep.SetIsRuleArea(True)
-    keep.SetDoNotAllowPads(False)
-    keep.SetDoNotAllowTracks(False)
-    keep.SetDoNotAllowVias(False)
-    keep.SetDoNotAllowFootprints(False)
-    keep.SetDoNotAllowZoneFills(True)
-    ko = keep.Outline()
-    ko.NewOutline()
-    for x, y in [(max(0.5, hx - 4), max(0.5, hy - 4)),
-                 (min(99.5, hx + 4), max(0.5, hy - 4)),
-                 (min(99.5, hx + 4), min(79.5, hy + 4)),
-                 (max(0.5, hx - 4), min(79.5, hy + 4))]:
-        ko.Append(pcbnew.VECTOR2I(pcbnew.FromMM(x), pcbnew.FromMM(y)))
-    board.Add(keep)
+# 顶层 + 底层 GND 铺铜 + 安装孔禁铺
+for layer in (pcbnew.F_Cu, pcbnew.B_Cu):
+    zone = pcbnew.ZONE(board)
+    zone.SetLayer(layer)
+    zone.SetNet(net["GND"])
+    zone.SetMinThickness(pcbnew.FromMM(0.25))
+    outline = zone.Outline()
+    outline.NewOutline()
+    for x, y in [(0.5, 0.5), (99.5, 0.5), (99.5, 79.5), (0.5, 79.5)]:
+        outline.Append(pcbnew.VECTOR2I(pcbnew.FromMM(x), pcbnew.FromMM(y)))
+    board.Add(zone)
+    for hx, hy in [(4, 3), (96, 3), (4, 77), (96, 77)]:
+        keep = pcbnew.ZONE(board)
+        keep.SetLayer(layer)
+        keep.SetIsRuleArea(True)
+        keep.SetDoNotAllowPads(False)
+        keep.SetDoNotAllowTracks(False)
+        keep.SetDoNotAllowVias(False)
+        keep.SetDoNotAllowFootprints(False)
+        keep.SetDoNotAllowZoneFills(True)
+        ko = keep.Outline()
+        ko.NewOutline()
+        for x, y in [(max(0.5, hx - 4), max(0.5, hy - 4)),
+                     (min(99.5, hx + 4), max(0.5, hy - 4)),
+                     (min(99.5, hx + 4), min(79.5, hy + 4)),
+                     (max(0.5, hx - 4), min(79.5, hy + 4))]:
+            ko.Append(pcbnew.VECTOR2I(pcbnew.FromMM(x), pcbnew.FromMM(y)))
+        board.Add(keep)
 pcbnew.ZONE_FILLER(board).Fill(board.Zones())
 pcbnew.SaveBoard(BOARD_PATH, board)
 print("SAVED", BOARD_PATH, "footprints", len(board.GetFootprints()),

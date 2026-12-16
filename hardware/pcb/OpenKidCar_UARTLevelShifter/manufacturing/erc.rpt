@@ -1,0 +1,60 @@
+ERC report (2026-12-17T04:00:41, Encoding UTF8)
+Report includes: Errors, Warnings
+
+***** Sheet /
+[endpoint_off_grid]: Symbol pin or wire end off connection grid
+    ; warning
+    @(14.92 mm, 37.46 mm): Symbol J1 Pin 1 [Pin_1, Passive, Line]
+[endpoint_off_grid]: Symbol pin or wire end off connection grid
+    ; warning
+    @(14.92 mm, 97.46 mm): Symbol J2 Pin 1 [Pin_1, Passive, Line]
+[lib_symbol_issues]: 当前配置不包含符号库 'Mechanical'
+    ; warning
+    @(30.00 mm, 180.00 mm): Symbol H1 [MountingHole]
+[lib_symbol_issues]: 当前配置不包含符号库 'Mechanical'
+    ; warning
+    @(50.00 mm, 180.00 mm): Symbol H2 [MountingHole]
+[lib_symbol_issues]: 当前配置不包含符号库 'Mechanical'
+    ; warning
+    @(70.00 mm, 180.00 mm): Symbol H3 [MountingHole]
+[lib_symbol_issues]: 当前配置不包含符号库 'Logic_LevelTranslator'
+    ; warning
+    @(80.00 mm, 60.00 mm): Symbol U1 [TXS0102DCT]
+[lib_symbol_issues]: 当前配置不包含符号库 'Mechanical'
+    ; warning
+    @(90.00 mm, 180.00 mm): Symbol H4 [MountingHole]
+[endpoint_off_grid]: Symbol pin or wire end off connection grid
+    ; warning
+    @(90.16 mm, 62.54 mm): Symbol U1 Pin 1 [B2, Bidirectional, Line]
+[endpoint_off_grid]: Symbol pin or wire end off connection grid
+    ; warning
+    @(120.00 mm, 56.19 mm): Symbol C1 Pin 1 [Passive, Line]
+[endpoint_off_grid]: Symbol pin or wire end off connection grid
+    ; warning
+    @(120.00 mm, 76.19 mm): Symbol C2 Pin 1 [Passive, Line]
+[endpoint_off_grid]: Symbol pin or wire end off connection grid
+    ; warning
+    @(150.00 mm, 50.00 mm): Symbol #FLG01 Pin 1 [Power output, Line]
+[lib_symbol_mismatch]: 符号 'PWR_FLAG' 与来源库 'power' 中的符号存在差异
+    ; warning
+    @(150.00 mm, 50.00 mm): Symbol #FLG01 [PWR_FLAG]
+[endpoint_off_grid]: Symbol pin or wire end off connection grid
+    ; warning
+    @(170.00 mm, 50.00 mm): Symbol #FLG02 Pin 1 [Power output, Line]
+[lib_symbol_mismatch]: 符号 'PWR_FLAG' 与来源库 'power' 中的符号存在差异
+    ; warning
+    @(170.00 mm, 50.00 mm): Symbol #FLG02 [PWR_FLAG]
+[endpoint_off_grid]: Symbol pin or wire end off connection grid
+    ; warning
+    @(190.00 mm, 50.00 mm): Symbol #FLG03 Pin 1 [Power output, Line]
+[lib_symbol_mismatch]: 符号 'PWR_FLAG' 与来源库 'power' 中的符号存在差异
+    ; warning
+    @(190.00 mm, 50.00 mm): Symbol #FLG03 [PWR_FLAG]
+
+ ** ERC messages: 16  Errors 0  Warnings 16
+
+ ** Ignored checks:
+    - Global label only appears once in the schematic
+    - Four connection points are joined together
+    - SPICE model issue
+    - Assigned footprint doesn't match footprint filters

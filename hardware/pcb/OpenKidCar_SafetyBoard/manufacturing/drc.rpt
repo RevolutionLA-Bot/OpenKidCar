@@ -1,0 +1,33 @@
+** Drc report for OpenKidCar_SafetyBoard.kicad_pcb **
+** Created on 2026-12-17T04:02:39 **
+** Report includes: Errors, Warnings **
+
+** Found 5 DRC violations **
+[lib_footprint_mismatch]: 封装 'PinHeader_1x02_P2.54mm_Vertical' 与库 'Connector_PinHeader_2.54mm' 中的副本不匹配
+    Local override; warning
+    @(6.0000 mm, 10.0000 mm): Footprint J1
+[lib_footprint_mismatch]: 封装 'PinHeader_1x02_P2.54mm_Vertical' 与库 'Connector_PinHeader_2.54mm' 中的副本不匹配
+    Local override; warning
+    @(6.0000 mm, 26.0000 mm): Footprint J2
+[lib_footprint_mismatch]: 封装 'PinHeader_1x02_P2.54mm_Vertical' 与库 'Connector_PinHeader_2.54mm' 中的副本不匹配
+    Local override; warning
+    @(52.0000 mm, 10.0000 mm): Footprint J4
+[lib_footprint_mismatch]: 封装 'D_DO-41_SOD81_P10.16mm_Horizontal' 与库 'Diode_THT' 中的副本不匹配
+    Local override; warning
+    @(30.0000 mm, 38.0000 mm): Footprint D1
+[lib_footprint_mismatch]: 封装 'PinHeader_1x02_P2.54mm_Vertical' 与库 'Connector_PinHeader_2.54mm' 中的副本不匹配
+    Local override; warning
+    @(52.0000 mm, 26.0000 mm): Footprint J3
+
+** Found 0 unconnected pads **
+
+** Found 0 Footprint errors **
+
+** Ignored checks **
+    - Footprint has no courtyard defined
+    - Track endpoint not centered on via
+    - Tuning profile track geometries
+    - Footprint doesn't match symbol's footprint filters
+    - Footprint component type doesn't match footprint pads
+
+** End of Report **

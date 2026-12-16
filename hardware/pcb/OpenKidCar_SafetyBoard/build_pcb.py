@@ -10,7 +10,9 @@ import pcbnew
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 BOARD_PATH = os.path.join(HERE, "OpenKidCar_SafetyBoard.kicad_pcb")
-LIB = r"C:\Program Files\KiCad\10.0\share\kicad\footprints"
+# 官方 KiCad 10 封装库；装在别处时用环境变量 KICAD_FOOTPRINT_DIR 指过去
+LIB = os.environ.get("KICAD_FOOTPRINT_DIR",
+                     r"C:\Program Files\KiCad\10.0\share\kicad\footprints")
 
 FP = {
     "J2": ("Connector_PinHeader_2.54mm.pretty", "PinHeader_1x02_P2.54mm_Vertical"),
@@ -32,6 +34,11 @@ COMPS = {
 NETS = ["+24V_IN", "COIL_P", "GND"]
 
 board = pcbnew.NewBoard(BOARD_PATH)
+ds = board.GetDesignSettings()
+# 常规厂商能力：钻孔 >= 0.3 mm、环宽 >= 0.13 mm -> 过孔直径 >= 0.56 mm
+ds.m_ViasMinSize = pcbnew.FromMM(0.56)
+ds.m_MinThroughDrill = pcbnew.FromMM(0.3)
+ds.m_ViasMinAnnularWidth = pcbnew.FromMM(0.13)
 for x1, y1, x2, y2 in [(0, 0, 70, 0), (70, 0, 70, 50),
                        (70, 50, 0, 50), (0, 50, 0, 0)]:
     seg = pcbnew.PCB_SHAPE(board)
@@ -90,33 +97,34 @@ trk(14, 38, 30, 38, "COIL_P")
 trk(30, 38, 30, 26, "COIL_P")
 trk(30, 26, 52, 26, "COIL_P")
 
-# 底层 GND 铺铜 + 安装孔禁铺
-zone = pcbnew.ZONE(board)
-zone.SetLayer(pcbnew.B_Cu)
-zone.SetNet(net["GND"])
-zone.SetMinThickness(pcbnew.FromMM(0.25))
-outline = zone.Outline()
-outline.NewOutline()
-for x, y in [(0.5, 0.5), (69.5, 0.5), (69.5, 49.5), (0.5, 49.5)]:
-    outline.Append(pcbnew.VECTOR2I(pcbnew.FromMM(x), pcbnew.FromMM(y)))
-board.Add(zone)
-for hx, hy in [(4, 3), (66, 3), (4, 47), (66, 47)]:
-    keep = pcbnew.ZONE(board)
-    keep.SetLayer(pcbnew.B_Cu)
-    keep.SetIsRuleArea(True)
-    keep.SetDoNotAllowPads(False)
-    keep.SetDoNotAllowTracks(False)
-    keep.SetDoNotAllowVias(False)
-    keep.SetDoNotAllowFootprints(False)
-    keep.SetDoNotAllowZoneFills(True)
-    ko = keep.Outline()
-    ko.NewOutline()
-    for x, y in [(max(0.5, hx - 4), max(0.5, hy - 4)),
-                 (min(69.5, hx + 4), max(0.5, hy - 4)),
-                 (min(69.5, hx + 4), min(49.5, hy + 4)),
-                 (max(0.5, hx - 4), min(49.5, hy + 4))]:
-        ko.Append(pcbnew.VECTOR2I(pcbnew.FromMM(x), pcbnew.FromMM(y)))
-    board.Add(keep)
+# 顶层 + 底层 GND 铺铜 + 安装孔禁铺
+for layer in (pcbnew.F_Cu, pcbnew.B_Cu):
+    zone = pcbnew.ZONE(board)
+    zone.SetLayer(layer)
+    zone.SetNet(net["GND"])
+    zone.SetMinThickness(pcbnew.FromMM(0.25))
+    outline = zone.Outline()
+    outline.NewOutline()
+    for x, y in [(0.5, 0.5), (69.5, 0.5), (69.5, 49.5), (0.5, 49.5)]:
+        outline.Append(pcbnew.VECTOR2I(pcbnew.FromMM(x), pcbnew.FromMM(y)))
+    board.Add(zone)
+    for hx, hy in [(4, 3), (66, 3), (4, 47), (66, 47)]:
+        keep = pcbnew.ZONE(board)
+        keep.SetLayer(layer)
+        keep.SetIsRuleArea(True)
+        keep.SetDoNotAllowPads(False)
+        keep.SetDoNotAllowTracks(False)
+        keep.SetDoNotAllowVias(False)
+        keep.SetDoNotAllowFootprints(False)
+        keep.SetDoNotAllowZoneFills(True)
+        ko = keep.Outline()
+        ko.NewOutline()
+        for x, y in [(max(0.5, hx - 4), max(0.5, hy - 4)),
+                     (min(69.5, hx + 4), max(0.5, hy - 4)),
+                     (min(69.5, hx + 4), min(49.5, hy + 4)),
+                     (max(0.5, hx - 4), min(49.5, hy + 4))]:
+            ko.Append(pcbnew.VECTOR2I(pcbnew.FromMM(x), pcbnew.FromMM(y)))
+        board.Add(keep)
 pcbnew.ZONE_FILLER(board).Fill(board.Zones())
 pcbnew.SaveBoard(BOARD_PATH, board)
 print("SAVED", BOARD_PATH, "footprints", len(board.GetFootprints()),

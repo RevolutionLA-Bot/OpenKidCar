@@ -1,0 +1,33 @@
+** Drc report for OpenKidCar_UARTLevelShifter.kicad_pcb **
+** Created on 2026-12-17T04:02:17 **
+** Report includes: Errors, Warnings **
+
+** Found 5 DRC violations **
+[lib_footprint_mismatch]: 封装 'PinHeader_1x04_P2.54mm_Vertical' 与库 'Connector_PinHeader_2.54mm' 中的副本不匹配
+    Local override; warning
+    @(6.0000 mm, 26.0000 mm): Footprint J2
+[lib_footprint_mismatch]: 封装 'PinHeader_1x04_P2.54mm_Vertical' 与库 'Connector_PinHeader_2.54mm' 中的副本不匹配
+    Local override; warning
+    @(6.0000 mm, 10.0000 mm): Footprint J1
+[lib_footprint_mismatch]: 封装 'C_Disc_D5.0mm_W2.5mm_P5.00mm' 与库 'Capacitor_THT' 中的副本不匹配
+    Local override; warning
+    @(40.0000 mm, 32.0000 mm): Footprint C1
+[lib_footprint_mismatch]: 封装 'SSOP-8_2.95x2.8mm_P0.65mm' 与库 'Package_SO' 中的副本不匹配
+    Local override; warning
+    @(28.0000 mm, 24.0000 mm): Footprint U1
+[lib_footprint_mismatch]: 封装 'C_Disc_D5.0mm_W2.5mm_P5.00mm' 与库 'Capacitor_THT' 中的副本不匹配
+    Local override; warning
+    @(40.0000 mm, 16.0000 mm): Footprint C2
+
+** Found 0 unconnected pads **
+
+** Found 0 Footprint errors **
+
+** Ignored checks **
+    - Footprint has no courtyard defined
+    - Track endpoint not centered on via
+    - Tuning profile track geometries
+    - Footprint doesn't match symbol's footprint filters
+    - Footprint component type doesn't match footprint pads
+
+** End of Report **

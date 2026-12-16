@@ -1,0 +1,87 @@
+** Drc report for OpenKidCar_SensorProtection.kicad_pcb **
+** Created on 2026-12-17T04:02:07 **
+** Report includes: Errors, Warnings **
+
+** Found 23 DRC violations **
+[lib_footprint_mismatch]: 封装 'R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal' 与库 'Resistor_THT' 中的副本不匹配
+    Local override; warning
+    @(28.1600 mm, 58.0000 mm): Footprint R5
+[lib_footprint_mismatch]: 封装 'C_Disc_D5.0mm_W2.5mm_P5.00mm' 与库 'Capacitor_THT' 中的副本不匹配
+    Local override; warning
+    @(46.0000 mm, 16.0000 mm): Footprint C1
+[lib_footprint_mismatch]: 封装 'D_DO-35_SOD27_P7.62mm_Horizontal' 与库 'Diode_THT' 中的副本不匹配
+    Local override; warning
+    @(66.0000 mm, 16.0000 mm): Footprint D1
+[lib_footprint_mismatch]: 封装 'C_Disc_D5.0mm_W2.5mm_P5.00mm' 与库 'Capacitor_THT' 中的副本不匹配
+    Local override; warning
+    @(46.0000 mm, 40.0000 mm): Footprint C6
+[lib_footprint_mismatch]: 封装 'D_DO-35_SOD27_P7.62mm_Horizontal' 与库 'Diode_THT' 中的副本不匹配
+    Local override; warning
+    @(66.0000 mm, 34.0000 mm): Footprint D5
+[lib_footprint_mismatch]: 封装 'PinHeader_1x10_P2.54mm_Vertical' 与库 'Connector_PinHeader_2.54mm' 中的副本不匹配
+    Local override; warning
+    @(6.0000 mm, 10.0000 mm): Footprint J1
+[lib_footprint_mismatch]: 封装 'D_DO-35_SOD27_P7.62mm_Horizontal' 与库 'Diode_THT' 中的副本不匹配
+    Local override; warning
+    @(68.0000 mm, 50.0000 mm): Footprint D4
+[lib_footprint_mismatch]: 封装 'C_Disc_D5.0mm_W2.5mm_P5.00mm' 与库 'Capacitor_THT' 中的副本不匹配
+    Local override; warning
+    @(46.0000 mm, 34.0000 mm): Footprint C5
+[lib_footprint_mismatch]: 封装 'D_DO-35_SOD27_P7.62mm_Horizontal' 与库 'Diode_THT' 中的副本不匹配
+    Local override; warning
+    @(66.0000 mm, 40.0000 mm): Footprint D6
+[lib_footprint_mismatch]: 封装 'C_Disc_D5.0mm_W2.5mm_P5.00mm' 与库 'Capacitor_THT' 中的副本不匹配
+    Local override; warning
+    @(56.0000 mm, 50.0000 mm): Footprint C4
+[lib_footprint_mismatch]: 封装 'R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal' 与库 'Resistor_THT' 中的副本不匹配
+    Local override; warning
+    @(16.0000 mm, 34.0000 mm): Footprint R7
+[lib_footprint_mismatch]: 封装 'D_DO-35_SOD27_P7.62mm_Horizontal' 与库 'Diode_THT' 中的副本不匹配
+    Local override; warning
+    @(66.0000 mm, 28.0000 mm): Footprint D3
+[lib_footprint_mismatch]: 封装 'PinHeader_1x02_P2.54mm_Vertical' 与库 'Connector_PinHeader_2.54mm' 中的副本不匹配
+    Local override; warning
+    @(6.0000 mm, 50.0000 mm): Footprint J2
+[lib_footprint_mismatch]: 封装 'D_DO-35_SOD27_P7.62mm_Horizontal' 与库 'Diode_THT' 中的副本不匹配
+    Local override; warning
+    @(66.0000 mm, 22.0000 mm): Footprint D2
+[lib_footprint_mismatch]: 封装 'R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal' 与库 'Resistor_THT' 中的副本不匹配
+    Local override; warning
+    @(18.0000 mm, 50.0000 mm): Footprint R4
+[lib_footprint_mismatch]: 封装 'C_Disc_D5.0mm_W2.5mm_P5.00mm' 与库 'Capacitor_THT' 中的副本不匹配
+    Local override; warning
+    @(46.0000 mm, 22.0000 mm): Footprint C2
+[lib_footprint_mismatch]: 封装 'R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal' 与库 'Resistor_THT' 中的副本不匹配
+    Local override; warning
+    @(16.0000 mm, 28.0000 mm): Footprint R3
+[lib_footprint_mismatch]: 封装 'R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal' 与库 'Resistor_THT' 中的副本不匹配
+    Local override; warning
+    @(16.0000 mm, 22.0000 mm): Footprint R2
+[lib_footprint_mismatch]: 封装 'PinHeader_1x12_P2.54mm_Vertical' 与库 'Connector_PinHeader_2.54mm' 中的副本不匹配
+    Local override; warning
+    @(94.0000 mm, 10.0000 mm): Footprint J3
+[lib_footprint_mismatch]: 封装 'C_Disc_D5.0mm_W2.5mm_P5.00mm' 与库 'Capacitor_THT' 中的副本不匹配
+    Local override; warning
+    @(46.0000 mm, 28.0000 mm): Footprint C3
+[lib_footprint_mismatch]: 封装 'R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal' 与库 'Resistor_THT' 中的副本不匹配
+    Local override; warning
+    @(40.0000 mm, 50.0000 mm): Footprint R6
+[lib_footprint_mismatch]: 封装 'R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal' 与库 'Resistor_THT' 中的副本不匹配
+    Local override; warning
+    @(16.0000 mm, 16.0000 mm): Footprint R1
+[lib_footprint_mismatch]: 封装 'R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal' 与库 'Resistor_THT' 中的副本不匹配
+    Local override; warning
+    @(16.0000 mm, 40.0000 mm): Footprint R8
+
+** Found 0 unconnected pads **
+
+** Found 0 Footprint errors **
+
+** Ignored checks **
+    - Footprint has no courtyard defined
+    - Track endpoint not centered on via
+    - Tuning profile track geometries
+    - Footprint doesn't match symbol's footprint filters
+    - Footprint component type doesn't match footprint pads
+
+** End of Report **
