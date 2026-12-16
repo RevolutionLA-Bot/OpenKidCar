@@ -289,7 +289,14 @@ class TwinCore:
             self.log(f"⚠️ 安全命令 {data} 未收到 ACK")
         if event == "status" and isinstance(self.ceb, RealCerebellum):
             # 真实模式：解析 Arduino 上报的 STAT 状态
+            old_fault = getattr(self.ceb, "fault", 0)
             self.ceb.on_status(data)
+            if self.ceb.fault != old_fault:
+                names = []
+                if self.ceb.fault & 1: names.append("低压")
+                if self.ceb.fault & 2: names.append("过流")
+                if self.ceb.fault & 4: names.append("过温")
+                self.log("⚠️ 保护: " + ("/".join(names) if names else "恢复正常"))
 
     # ---------- 小车端命令入口 ----------
     def handle_kid_command(self, msg):
