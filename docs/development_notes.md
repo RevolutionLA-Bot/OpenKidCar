@@ -10,9 +10,9 @@
 
 | 模块 | 状态 | 位置 |
 |---|---|---|
-| 通信协议 V0.3 | ✅ 可用 | [communication_protocol.md](communication_protocol.md) |
-| 小脑代码骨架（Arduino） | ✅ 可编译（Mega 固件 + native 测试 10/10） | `firmware/arduino/` |
-| 大脑代码骨架（Python） | ✅ 可用（测试 15 项通过） | `software/raspberry_pi/` |
+| 通信协议 V0.5 | ✅ 可用 | [communication_protocol.md](communication_protocol.md) |
+| 小脑代码骨架（Arduino） | ✅ 可编译（Mega 固件 + native 测试 60 项） | `firmware/arduino/` |
+| 大脑代码骨架（Python） | ✅ 可用（测试 55 项通过） | `software/raspberry_pi/` |
 | 数字孪生网页 v1（双端） | ✅ **可用并已开源**：小车端仪表盘+控制区 / 家长端 GPS+电量+对讲+视频；含干杯助手语音对话与控制小车 | `software/raspberry_pi/digital_twin/`（已纳入 git） |
 | GitCode | ✅ 已推送（**含**数字孪生网页） | `https://gitcode.com/LLLAAAAA/OpenKidCar` |
 
@@ -60,7 +60,7 @@
 | 语音识别 | vosk 中文模型：`~/vosk-model-small-cn-0.22` |
 | 语音反馈 | edge-tts（默认"晓晓"），环境变量 `TTS_VOICE` 换音色 |
 | 数字孪生后端 | aiohttp（HTTP 静态 + WebSocket `/ws`） |
-| 数字孪生前端 | Three.js 0.128（本地 `vendor/`，GLTFLoader 本地） |
+| 数字孪生前端 | 原生 HTML/JS（`digital_twin/frontend/kid|parent`）；**Three.js 3D 前端已弃用**，不再维护 |
 
 **常用命令**：
 ```bash
@@ -94,7 +94,7 @@ cd software/raspberry_pi && .venv/Scripts/python.exe -m unittest discover -s tes
 
 6. **AI 生成的 3D 模型质量差**：尝试的开源卡丁车模型（summerengine 等）是碎片化的（1523 个碎块）。可靠模型源：Khronos glTF-Sample-Assets（CarConcept）、three.js 官方 ferrari（已被用户弃用）。
 
-7. **音频**：引擎声用真实 CC0 录音（Creazilla engine.mp3，Public Domain）；油门 0 应无声；鸣笛暂为合成（待找 CC0 喇叭声）。
+7. **音频**：引擎声与鸣笛都用真实录音（`kid/assets/engine.mp3`、`horn.mp3`），来源与许可声明见 [`digital_twin/frontend/kid/assets/ATTRIBUTION.md`](../software/raspberry_pi/digital_twin/frontend/kid/assets/ATTRIBUTION.md)。⚠️ 早期版本写的是"鸣笛暂为合成"，与当前实现（播放 `horn.mp3`）不符，已更正。
 
 ---
 

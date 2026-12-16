@@ -53,7 +53,7 @@ void hal_set_turn(char dir);                // D4/D5 转向灯 'L'/'R'/' '
 void hal_set_strip(int mode, uint32_t color, uint8_t brightness);  // D11 灯带
 
 // ---- 输入：轮速（真实速度闭环用）----
-int hal_read_speed_kph(void);               // 轮速传感器实测速度 km/h（有符号，负=倒车）
+int hal_read_speed_kph(void);               // 轮速传感器实测速度 km/h（**无符号**：方向由档位命令决定，hal_mega / hal_sim 都只返回非负值）
 
 // ---- 档位掉电保持（EEPROM）----
 // 读出上次保存的档位；没有有效值（全新固件/数据损坏）返回 0，由调用方回落到默认档

@@ -21,10 +21,10 @@ OUT = os.path.join(BASE, "chassis_reference")
 
 # ---- 设计参数（mm），与 docs/chassis_design.md 对应 ----
 WHEELBASE = 1000.0
-TRACK = 850.0
+TRACK = 900.0        # 与 chassis_design 的 SSF ≥1.1（轮距 ≥0.90m）对齐（issue #24）
 WHEEL_R = 178.0        # 14 寸轮半径
-WHEEL_W = 100.0
-FRAME_L = 1300.0
+WHEEL_W = 80.0        # 轮距 900 + 轮宽 80 = 整车宽 980mm ≤ 1000mm 基线
+FRAME_L = 1450.0      # +前后防撞 ≈1490mm，落进 chassis_design 的 1400–1600mm
 FRAME_W = 460.0        # 两纵梁中心距
 RAIL_W = 30.0
 FRAME_Z = 120.0        # 车架底面离地
