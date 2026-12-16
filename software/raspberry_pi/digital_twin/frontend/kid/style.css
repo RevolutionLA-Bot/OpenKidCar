@@ -79,6 +79,8 @@ body::before {
 .chip.on { color: var(--text); border-color: rgba(52,211,153,0.4); }
 .chip.real { color: var(--amber); border-color: rgba(245,158,11,0.4); }
 .chip.real .dot { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+.chip.fault { color: var(--red); border-color: rgba(248,113,113,0.5); }
+.chip.fault .dot { background: var(--red); box-shadow: 0 0 10px var(--red); }
 .clock { font-family: var(--font-num); font-size: 16px; color: var(--cyan); }
 
 /* ============ 主布局（一屏网格） ============ */
