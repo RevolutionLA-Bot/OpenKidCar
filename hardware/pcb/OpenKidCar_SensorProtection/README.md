@@ -9,11 +9,11 @@
 |---|---|
 | 尺寸 | 100 × 70 mm |
 | 层数 | 2 层，FR4 1.6 mm |
-| 工艺 | 通孔为主，最小线宽 0.4 mm，过孔 0.8/0.4 mm |
+| 工艺 | 通孔为主，最小线宽 0.4 mm；板级规则按常规厂商能力：过孔直径 ≥0.56 mm、钻孔 ≥0.3 mm、环宽 ≥0.13 mm（issue #21 15.3） |
 | 元件 | 23 个电气件 + 4 个 M3 安装孔（H1–H4） |
-| 铜层 | 顶层：+5V 总线 + 信号；底层：GND 铺铜（安装孔周围禁铺） |
+| 铜层 | **F.Cu + B.Cu 双面连续 GND**（安装孔周围禁铺）；信号线在顶层也有参考平面 |
 | 接插件 | J1 1×10 传感器、J2 1×2 24V 采样、J3 1×12 到 Mega |
-| 检查 | **DRC 0 违例**；ERC 0 错误（23 条引脚栅格警告） |
+| 检查 | DRC **0 错误 / 0 未连接 / 0 原理图不一致**；ERC 0 错误（引脚栅格警告）。本机 kicad-cli 10.0.7 另有 `lib_footprint_mismatch` 警告（板内封装与库副本不一致，main 上同样存在），详见 `manufacturing/drc.rpt` |
 
 ## 布局
 
@@ -35,7 +35,7 @@ J1(左)  ── 五路 RC + 5.1V 钳位 ──  ── J3(右)
 |---|---|
 | `OpenKidCar_SensorProtection.kicad_pro/sch/pcb` | KiCad 10 工程 |
 | `build_pcb.py` | 从零生成 PCB 的脚本（KiCad 自带 Python 运行） |
-| `manufacturing/gerbers/` | Gerber（F.Cu/B.Cu、阻焊、丝印、板框、job） |
+| `manufacturing/gerbers/` | Gerber（F.Cu/B.Cu、阻焊、丝印、板框、**F.Paste/B.Paste 助焊层**、job） |
 | `manufacturing/drill/` | Excellon 钻孔文件 |
 | `preview_top.png` | 3D 预览图 |
 | `../../circuit/*.pdf/.svg/.csv` | 原理图、分组 BOM |
@@ -51,7 +51,7 @@ J1(左)  ── 五路 RC + 5.1V 钳位 ──  ── J3(右)
 重新导出制造文件：
 
 ```bash
-kicad-cli pcb export gerbers -o manufacturing/gerbers -l F.Cu,B.Cu,F.Mask,B.Mask,F.Silkscreen,B.Silkscreen,Edge.Cuts OpenKidCar_SensorProtection.kicad_pcb
+kicad-cli pcb export gerbers -o manufacturing/gerbers -l F.Cu,B.Cu,F.Mask,B.Mask,F.Paste,B.Paste,F.Silkscreen,B.Silkscreen,Edge.Cuts OpenKidCar_SensorProtection.kicad_pcb
 kicad-cli pcb export drill -o manufacturing/drill --excellon-units mm OpenKidCar_SensorProtection.kicad_pcb
 ```
 
