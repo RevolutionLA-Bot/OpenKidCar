@@ -64,6 +64,8 @@ SSF = 轮距 B / (2 × 重心高度 h)
 
 ## 6. CAD 约定
 
+> 已提供参数化参考模型：[cad/body_design/README.md](../cad/body_design/README.md)：电子托盘、驾驶台面板、底盘参考模型。底盘参考模型不是制造图，实车须按选定底盘回填。
+
 - 单位 mm，原点在后轴中心、地面高度；X 向前，Y 向左，Z 向上。
 - 文件名：`chassis_v0.1.fcstd` / `body_v0.1.step` / `body_v0.1.stl`。
 - 交付格式：FreeCAD 源文件 + STEP（结构）+ STL（打印件），不提交临时渲染文件。

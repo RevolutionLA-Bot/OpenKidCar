@@ -46,3 +46,6 @@ software/raspberry_pi/py-xiaozhi/
 .agents/
 skills-lock.json
 .claude/
+
+# FreeCAD 备份文件
+*.FCBak
