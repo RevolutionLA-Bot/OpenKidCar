@@ -295,6 +295,7 @@ OpenKidCar/
 │   ├── product_requirements.md
 │   ├── roadmap.md
 │   ├── architecture.md
+│   ├── chassis_design.md        # 车体结构/尺寸/安全基线
 │   ├── hardware_io_map.md       # 引脚分配图（接口契约）
 │   ├── hardware_deployment_guide.md  # 硬件部署指导书（连线/下载/烧录）
 │   ├── communication_protocol.md
