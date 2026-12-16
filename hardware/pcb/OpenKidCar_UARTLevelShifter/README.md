@@ -23,10 +23,14 @@
 | | 4 | MEGA_RX1 | Mega D19（RX1） |
 | J2 PiUART | 1 | +3V3 | Pi 3.3V（pin 1 或 17） |
 | | 2 | GND | 共地 |
-| | 3 | PI_TX | Pi GPIO15（RXD，接 Pi TX） |
-| | 4 | PI_RX | Pi GPIO14（TXD，接 Pi RX） |
+| | 3 | PI_TX | Pi **GPIO14（TXD）** |
+| | 4 | PI_RX | Pi **GPIO15（RXD）** |
 
-> 注意 TX/RX 交叉：Pi 的 TX 接 Mega 的 RX，Mega 的 TX 接 Pi 的 RX；本板已在内部完成映射。
+> 网络名以"信号来源"命名：`PI_TX` = 树莓派发出的那一路，`PI_RX` = 树莓派接收的那一路。
+> 与 `docs/hardware_io_map.md` 一致：**GPIO14 = TXD、GPIO15 = RXD**。
+> 注意 TX/RX 交叉：Pi 的 TX 接 Mega 的 RX，Mega 的 TX 接 Pi 的 RX；本板已在内部完成映射
+> （U1 A 侧 = 3.3V/Pi，B 侧 = 5V/Mega：A2↔B2 = PI_TX↔MEGA_RX1，A1↔B1 = PI_RX↔MEGA_TX1）。
+> **115200 双向通帧尚未实测**（无硬件），本表仅按 io_map 的 GPIO 编号与芯片引脚表核对。
 
 ## 布线说明
 
