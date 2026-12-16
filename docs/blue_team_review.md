@@ -141,7 +141,7 @@
 | P0-2 零鉴权 | ✅ 已重做（密码门） | 方向①密码门：`OPENKIDCAR_PASSWORD` 密码登录 + session cookie；未设密码拒绝启动；token 不下发前端/不走 URL；小车端 8000 仅本机监听。见 recheck_1 第五节 |
 | P0-3 上下电崩溃 | ✅ 已修复 | `RealCerebellum` 补 `set_seat`（占位不崩溃）+ `seat` 字段 |
 | P1-1 真实状态标定 | ⏳ 待真机 | 上板后按 `hardware_io_map.md` 重新标定 ADC |
-| P1-2 失联失效安全 | ✅ 已修复 | 小脑看门狗：3 秒未收命令自动停车（`HEARTBEAT_TIMEOUT_MS`）|
+| P1-2 失联失效安全 | ✅ 已修复 | **软件心跳超时**：3 秒未收命令自动停车（`HEARTBEAT_TIMEOUT_MS`）；另加**硬件看门狗** 250ms 复位（issue #15）|
 | P2-1 文档脱节 | ✅ 已对齐 | EBRK ON/OFF、SEAT、失联兜底现均有实现 |
 | P2-2 坏路径测试 | ✅ 已补 | `test_decode_noise_robust`（噪声/脏数据/半帧/未知命令）+ `test_ebrk_release` |
 | P2-3 UI 能力边界 | ✅ 已标注 | state 加 `mode` 字段；小车端 HUD 显示"仿真/真机"徽章 |

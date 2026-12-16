@@ -424,6 +424,9 @@ void setup() {
 void loop() {
   static unsigned long last_stat = 0;
 
+  // ---- 喂硬件看门狗（250ms 内必须走到这里，否则 MCU 复位）----
+  hal_watchdog_reset();
+
   // ---- 接收串口帧 ----
   while (hal_serial_available()) {
     feed_serial_byte(hal_serial_read());
@@ -519,6 +522,7 @@ void test_reset(void) { g_gear = DEFAULT_GEAR; g_light = false; g_mute = 0;
   g_link_ok = false; g_last_cmd_ms = 0; g_line_len = 0;
   g_await_zero_throttle = false; }
 void test_boot(void) { g_gear = gear_from_storage(hal_gear_load()); }
+void test_loop_once(void) { loop(); }
 }
 #elif !defined(UNIT_TEST)
 // native 正常构建：提供 main()（pio run -e native）

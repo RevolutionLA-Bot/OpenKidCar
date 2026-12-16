@@ -61,6 +61,14 @@ int hal_gear_load(void);
 // 保存档位（-1 或 1-4）；非法值写入后 hal_gear_load() 会判为无效
 void hal_gear_save(int gear);
 
+// ---- 硬件看门狗（防主循环卡死/跑飞）----
+// hal_init() 里启用；主循环每拍必须调用 hal_watchdog_reset()，否则 MCU 复位
+void hal_watchdog_enable(void);
+void hal_watchdog_reset(void);
+// 调试/测试用：当前是否已启用、累计喂狗次数（真实硬件上仅供计数，不影响行为）
+bool hal_watchdog_enabled(void);
+unsigned long hal_watchdog_resets(void);
+
 // ---- 测试/调试用：轮速覆盖 ----
 // kph >= 0 时 hal_read_speed_kph() 返回该值；传负值取消覆盖。
 // 真实硬件（hal_mega）不支持覆盖，调用为无效果；单测靠它构造"行进中换档"场景。

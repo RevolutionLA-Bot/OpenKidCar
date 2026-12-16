@@ -17,6 +17,8 @@
 #include <Arduino.h>
 #include <EEPROM.h>
 #include <Servo.h>
+#include <avr/wdt.h>
+#include <string.h>
 
 // ---- 引脚定义（与 docs/hardware_io_map.md 保持一致）----
 static const int PIN_BTN_LIGHT = 24;
@@ -91,7 +93,27 @@ void hal_init(void) {
   g_strip.begin();
   g_strip.clear();
   g_strip.show();
+
+  // 硬件看门狗：主循环卡死/跑飞超过 250ms 就复位 MCU（软件心跳超时管不到这一层）
+  hal_watchdog_enable();
 }
+
+// ---- 硬件看门狗 ----
+static bool g_wdt_enabled = false;
+static unsigned long g_wdt_resets = 0;
+
+void hal_watchdog_enable(void) {
+  wdt_enable(WDTO_250MS);
+  g_wdt_enabled = true;
+}
+
+void hal_watchdog_reset(void) {
+  wdt_reset();
+  g_wdt_resets++;
+}
+
+bool hal_watchdog_enabled(void) { return g_wdt_enabled; }
+unsigned long hal_watchdog_resets(void) { return g_wdt_resets; }
 
 unsigned long hal_millis(void) { return millis(); }
 void hal_delay(unsigned long ms) { delay(ms); }
@@ -99,8 +121,18 @@ void hal_delay(unsigned long ms) { delay(ms); }
 void hal_serial_begin(unsigned long baud) { Serial1.begin(baud); }
 bool hal_serial_available(void) { return Serial1.available() > 0; }
 char hal_serial_read(void) { return (char)Serial1.read(); }
-void hal_serial_write(const char* s) { Serial1.print(s); }
-void hal_serial_flush(void) { Serial1.flush(); }
+// ---- 串口：写入走 UART 环形缓冲，由中断异步发送，绝不阻塞动力环 ----
+// EBRK 重发期间如果每帧都 flush() 等 TX 完成，会把 3 秒心跳窗口和动力环拖住。
+void hal_serial_write(const char* s) {
+  int n = (int)strlen(s);
+  // 缓冲放不下就丢这一帧（安全命令由大脑可靠重发），不等待
+  if (Serial1.availableForWrite() < n) return;
+  Serial1.print(s);
+}
+
+void hal_serial_flush(void) {
+  // 故意留空：Mega 上等待 TX 完成会阻塞主循环（看门狗 250ms 内可能复位）
+}
 
 // 按钮接 GND，INPUT_PULLUP，按下为 LOW，取反为逻辑 true
 static bool btn_active(int pin) { return digitalRead(pin) == LOW; }

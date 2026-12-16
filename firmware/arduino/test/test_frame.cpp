@@ -42,6 +42,7 @@ bool test_failsafe_active(bool link_ok, unsigned long now_ms,
                           unsigned long last_cmd_ms);
 bool test_failsafe_now(void);
 void test_boot(void);
+void test_loop_once(void);
 void test_reset(void);
 }
 
@@ -397,6 +398,21 @@ void test_failsafe_recovery_waits_for_zero_throttle(void) {
 }
 
 // ============================================================
+// #15 硬件看门狗：init 启用、loop 每拍喂狗
+// ============================================================
+void test_watchdog_enabled_by_init(void) {
+  hal_init();
+  TEST_ASSERT_TRUE(hal_watchdog_enabled());
+}
+
+void test_loop_kicks_watchdog(void) {
+  hal_init();
+  unsigned long before = hal_watchdog_resets();
+  test_loop_once();
+  TEST_ASSERT_GREATER_THAN(before, hal_watchdog_resets());   // loop() 里少一次喂狗就红
+}
+
+// ============================================================
 // #9 档位控制权：上电默认最低档、掉电保持、换档必须车辆静止
 // ============================================================
 void test_gear_default_is_lowest(void) {
@@ -561,6 +577,8 @@ int main(void) {
   RUN_TEST(test_link_established_by_first_valid_frame);
   RUN_TEST(test_ebrk_release_waits_for_zero_throttle);
   RUN_TEST(test_failsafe_recovery_waits_for_zero_throttle);
+  RUN_TEST(test_watchdog_enabled_by_init);
+  RUN_TEST(test_loop_kicks_watchdog);
   RUN_TEST(test_gear_default_is_lowest);
   RUN_TEST(test_gear_change_requires_standstill);
   RUN_TEST(test_gear_survives_power_cycle);

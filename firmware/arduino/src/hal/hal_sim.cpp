@@ -32,7 +32,17 @@ static void rx_loop() {
 void hal_init(void) {
   setvbuf(stdout, NULL, _IONBF, 0);
   setvbuf(stderr, NULL, _IONBF, 0);
+  hal_watchdog_enable();
 }
+
+// ---- 硬件看门狗（sim：只计数，不真的复位）----
+static bool g_wdt_enabled = false;
+static unsigned long g_wdt_resets = 0;
+
+void hal_watchdog_enable(void) { g_wdt_enabled = true; }
+void hal_watchdog_reset(void) { g_wdt_resets++; }
+bool hal_watchdog_enabled(void) { return g_wdt_enabled; }
+unsigned long hal_watchdog_resets(void) { return g_wdt_resets; }
 
 unsigned long hal_millis(void) {
   // 用时钟计数模拟时间流逝（以 100 倍速走，演示更直观）
