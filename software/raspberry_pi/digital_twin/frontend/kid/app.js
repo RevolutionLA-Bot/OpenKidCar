@@ -13,7 +13,15 @@ function addLog(text) {
   const t = new Date().toLocaleTimeString("zh-CN", { hour12: false });
   const div = document.createElement("div");
   div.className = "line";
-  div.innerHTML = `<time>${t}</time><span class="tag">·</span>${text}`;
+  // 一律用 textContent：日志文本来自服务端/语音识别/外部输入，innerHTML 会被注入
+  const time = document.createElement("time");
+  time.textContent = t;
+  const tag = document.createElement("span");
+  tag.className = "tag";
+  tag.textContent = "·";
+  const body = document.createElement("span");
+  body.textContent = String(text);
+  div.append(time, tag, body);
   log.prepend(div);
   while (log.children.length > 80) log.lastChild.remove();
 }

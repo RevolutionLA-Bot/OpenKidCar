@@ -108,8 +108,9 @@ def require_auth_middleware():
     """给需要鉴权的 app 加中间件：未登录访问页面/API 返回 401。"""
     @web.middleware
     async def auth_mw(request, handler):
-        if request.path in ("/login", "/token.js", "/static", "/favicon.ico") or \
-           request.path.startswith("/static/"):
+        # 只放行登录接口本身；/static/ 必须鉴权
+        # （否则局域网任意设备可无密码拉走家长端的 index.html / app.js）
+        if request.path in ("/login", "/favicon.ico"):
             return await handler(request)
         # 页面类：未登录时返回登录页（不泄露内容）
         if not check_auth(request):
@@ -341,7 +342,9 @@ class TwinCore:
         if isinstance(self.ceb, CerebellumSim):
             self.ceb.tick()
         state = self._state()
-        self._update_gps(state["speed"])
+        # 真实模式没有 4G/GPS 模块：不再用仿真轨迹假装实时定位
+        if self.mode == "sim":
+            self._update_gps(state["speed"])
         self._emit_state(state)
 
     def _update_gps(self, speed):
@@ -383,6 +386,8 @@ class TwinCore:
             **snap,
             "battery_pct": self._battery_pct(snap["voltage"]),
             "gps": {
+                # 真实模式下 4G/GPS 未接入：lat/lng 是写死的初值，simulated=true 让前端显式标注
+                "simulated": True,
                 "lat": self.gps_lat,
                 "lng": self.gps_lng,
                 "sat": self.gps_sat,
@@ -601,6 +606,16 @@ async def control_handler(request):
     host = peer[0] if peer else ""
     if host not in ("127.0.0.1", "::1", "localhost"):
         return web.json_response({"ok": False, "error": "forbidden"}, status=403)
+    # 跨站防护：浏览器里的任意网页都能用"简单请求"POST 到 127.0.0.1:8000（aiohttp 的
+    # request.json() 不校验 Content-Type），所以必须自己挡：
+    #   ① 带 Origin 且不是本机页面 → 403；
+    #   ② Content-Type 不是 application/json（表单/simple 请求）→ 403。
+    origin = request.headers.get("Origin", "")
+    if origin and not origin.startswith(("http://127.0.0.1:", "http://localhost:")):
+        return web.json_response({"ok": False, "error": "cross-site forbidden"}, status=403)
+    ctype = request.headers.get("Content-Type", "")
+    if not ctype.startswith("application/json"):
+        return web.json_response({"ok": False, "error": "json content-type required"}, status=403)
     try:
         body = await request.json()
     except Exception:
@@ -621,7 +636,9 @@ async def control_handler(request):
     else:
         # 档位（gear）故意不在这里：档位控制权归家长端，AI/语音不能挂档
         return web.json_response({"ok": False, "error": f"unknown action {action}"}, status=400)
-    core.log(f"🎙 干杯助手控制: {action}={value}")
+    # 日志只写白名单里的动作名与规范化后的值，绝不把外部输入原样拼进日志（防 XSS 面）
+    shown = value if isinstance(value, (int, float, bool)) else bool(value)
+    core.log(f"🎙 干杯助手控制: {action}={shown}")
     return web.json_response({"ok": True})
 
 

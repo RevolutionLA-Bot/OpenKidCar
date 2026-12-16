@@ -46,6 +46,12 @@ function setOnline(on) {
 
 // ================= 状态渲染 =================
 function render(s) {
+  // 运行模式徽章：真实模式下家长端看到的 GPS 是写死的模拟值，必须显式标注
+  const real = s.mode === "real";
+  $("mode-text").textContent = real ? "真机" : "仿真";
+  $("chip-mode").classList.toggle("on", real);
+  $("gps-sim").style.display = real ? "" : "none";
+
   // 在线
   setOnline(s.online);
 
