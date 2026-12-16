@@ -37,6 +37,15 @@ static bool  g_horn = false;      // 鸣笛状态
 // 失联失效安全（P1-2）：超过该毫秒数未收到大脑任何命令 → 自动降速停车
 static const unsigned long HEARTBEAT_TIMEOUT_MS = 3000;  // 3 秒
 static unsigned long g_last_cmd_ms = 0;   // 上次收到命令的时间
+// 链路是否建立过：收到第一帧有效帧才置真。
+// 只靠"距上次命令超过 3 秒"推断时，上电后前 3 秒该判据恒为假——大脑根本没连上，油门也是活的。
+static bool g_link_ok = false;
+
+// 失效安全判定（纯函数）：链路从未建立 → 恒为真；否则按心跳超时判断。
+static bool failsafe_active(bool link_ok, unsigned long now_ms,
+                            unsigned long last_cmd_ms) {
+  return !link_ok || (now_ms - last_cmd_ms > HEARTBEAT_TIMEOUT_MS);
+}
 
 // 档位对应的速度上限（km/h）
 static const int GEAR_SPEED_MAX[] = {0, 10, 15, 20, 25};
@@ -322,7 +331,7 @@ static void drive_motor(void) {
   int throttle = adc_to_throttle_pct();
   int brake = adc_to_brake_pct();
   // 失效安全（P1-2）：超过 3 秒未收到大脑命令 → 自动停车
-  bool failsafe = (hal_millis() - g_last_cmd_ms > HEARTBEAT_TIMEOUT_MS);
+  bool failsafe = failsafe_active(g_link_ok, hal_millis(), g_last_cmd_ms);
 
   g_faults = protection::evaluate(adc_to_voltage_x10(), adc_to_current_x10(),
                                   adc_to_temp(), sensors_ok());
@@ -335,6 +344,30 @@ static void drive_motor(void) {
   if (g_ebrk || g_brake) light = 255;
   else if (brake > BRAKE_PEDAL_DEADZONE_PCT) light = brake * 255 / 100;
   hal_set_brake_light((uint8_t)light);
+}
+
+// ================= 串口帧接收（状态机，可被单测直接喂字节）=================
+static void on_frame_line(void) {
+  char cmd_buf[32], params_buf[96];
+  if (frame_decode(g_line, cmd_buf, sizeof(cmd_buf), params_buf, sizeof(params_buf))) {
+    g_last_cmd_ms = hal_millis();   // 收到有效帧 = 心跳（失效安全用）
+    g_link_ok = true;               // 第一帧有效帧 = 链路建立
+    handle_command(cmd_buf, params_buf);
+  }
+  g_line_len = 0;
+}
+
+static void feed_serial_byte(char c) {
+  if (g_line_len == 0 && c != '#') return;      // 帧同步：等帧头
+  if (g_line_len >= FRAME_MAX_LEN - 1) {        // 超长：丢弃并重同步
+    g_line_len = 0;
+    return;
+  }
+  g_line[g_line_len++] = c;
+  if (c == '\n') {
+    g_line[g_line_len] = '\0';
+    on_frame_line();
+  }
 }
 
 // ================= 入口 =================
@@ -357,22 +390,7 @@ void loop() {
 
   // ---- 接收串口帧 ----
   while (hal_serial_available()) {
-    char c = hal_serial_read();
-    if (g_line_len == 0 && c != '#') continue;      // 帧同步：等帧头
-    if (g_line_len >= FRAME_MAX_LEN - 1) {           // 超长：丢弃并重同步
-      g_line_len = 0;
-      continue;
-    }
-    g_line[g_line_len++] = c;
-    if (c == '\n') {
-      g_line[g_line_len] = '\0';
-      char cmd_buf[32], params_buf[96];
-      if (frame_decode(g_line, cmd_buf, sizeof(cmd_buf), params_buf, sizeof(params_buf))) {
-        g_last_cmd_ms = hal_millis();   // 收到任意有效帧 = 心跳（失效安全用）
-        handle_command(cmd_buf, params_buf);
-      }
-      g_line_len = 0;
-    }
+    feed_serial_byte(hal_serial_read());
   }
 
   // ---- 轮询按钮 ----
@@ -445,8 +463,20 @@ int test_drive_pwm(uint8_t faults, int throttle, int brake, int gear, int wheel,
                    bool brake_cmd, bool ebrk, bool failsafe) {
   return drive_pwm(faults, throttle, brake, gear, wheel, brake_cmd, ebrk, failsafe);
 }
+void test_feed_serial(const char* s) {
+  for (const char* p = s; *p; ++p) feed_serial_byte(*p);
+}
+bool test_link_ok(void) { return g_link_ok; }
+bool test_failsafe_active(bool link_ok, unsigned long now_ms,
+                          unsigned long last_cmd_ms) {
+  return failsafe_active(link_ok, now_ms, last_cmd_ms);
+}
+bool test_failsafe_now(void) {
+  return failsafe_active(g_link_ok, hal_millis(), g_last_cmd_ms);
+}
 void test_reset(void) { g_gear = 2; g_light = false; g_mute = 0;
-  g_steer = 90; g_strip_mode = 0; g_brake = false; g_ebrk = false; g_horn = false; }
+  g_steer = 90; g_strip_mode = 0; g_brake = false; g_ebrk = false; g_horn = false;
+  g_link_ok = false; g_last_cmd_ms = 0; g_line_len = 0; }
 }
 #elif !defined(UNIT_TEST)
 // native 正常构建：提供 main()（pio run -e native）

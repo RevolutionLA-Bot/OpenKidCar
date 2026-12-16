@@ -34,6 +34,11 @@ int test_format_stat(char* out, size_t n, int speed, int throttle, int gear,
 uint8_t test_protection_eval(int v, int i, int t, bool sensor_ok);
 int test_drive_pwm(uint8_t faults, int throttle, int brake, int gear, int wheel,
                    bool brake_cmd, bool ebrk, bool failsafe);
+void test_feed_serial(const char* s);
+bool test_link_ok(void);
+bool test_failsafe_active(bool link_ok, unsigned long now_ms,
+                          unsigned long last_cmd_ms);
+bool test_failsafe_now(void);
 void test_reset(void);
 }
 
@@ -356,6 +361,46 @@ void test_sensor_fault_cuts_power(void) {
   TEST_ASSERT_GREATER_THAN(0, test_drive_pwm(ok, 100, 0, 2, 0, false, false, false));
 }
 
+// ============================================================
+// #14 上电后前 3 秒失效安全：链路从未建立时必须恒为失效安全
+// ============================================================
+void test_failsafe_requires_link(void) {
+  // 未收到任何帧：上电 0ms / 100ms / 2999ms 都必须是失效安全
+  TEST_ASSERT_TRUE(test_failsafe_active(false, 0, 0));
+  TEST_ASSERT_TRUE(test_failsafe_active(false, 100, 0));
+  TEST_ASSERT_TRUE(test_failsafe_active(false, 2999, 0));
+  // 链路建立后：3 秒内正常，超过 3 秒失效
+  TEST_ASSERT_FALSE(test_failsafe_active(true, 1000, 900));
+  TEST_ASSERT_TRUE(test_failsafe_active(true, 4000, 900));
+}
+
+void test_motor_zero_before_first_frame(void) {
+  // 从未收到帧（failsafe=true）：油门 100%、任意档位 → 输出必须为 0
+  for (int gear = -1; gear <= 4; ++gear) {
+    TEST_ASSERT_EQUAL_INT(0, test_compute_motor_pwm(100, 0, gear, 0, false, false, true));
+  }
+  // 对照：链路正常时同样输入能出动力
+  TEST_ASSERT_GREATER_THAN(0, test_compute_motor_pwm(100, 0, 2, 0, false, false, false));
+}
+
+void test_link_established_by_first_valid_frame(void) {
+  TEST_ASSERT_FALSE(test_link_ok());
+  TEST_ASSERT_TRUE(test_failsafe_now());        // 上电即失效安全
+
+  char frame[FRAME_MAX_LEN];
+  size_t n = frame_encode("PING", "", frame, sizeof(frame));
+  TEST_ASSERT_GREATER_THAN(0, n);
+  test_feed_serial(frame);
+  TEST_ASSERT_TRUE(test_link_ok());             // 第一帧有效帧建立链路
+  TEST_ASSERT_FALSE(test_failsafe_now());       // 恢复正常驾驶逻辑
+
+  // CRC 错误的噪声帧不得建立链路
+  test_reset();
+  test_feed_serial("#PING;CK:00\n");
+  TEST_ASSERT_FALSE(test_link_ok());
+  TEST_ASSERT_TRUE(test_failsafe_now());
+}
+
 // ---- STAT 帧字段顺序与 24V 格式 ----
 void test_stat_format(void) {
   char out[64];
@@ -433,6 +478,9 @@ int main(void) {
   RUN_TEST(test_overcurrent_trips_at_28a);
   RUN_TEST(test_sensor_out_of_range_flags);
   RUN_TEST(test_sensor_fault_cuts_power);
+  RUN_TEST(test_failsafe_requires_link);
+  RUN_TEST(test_motor_zero_before_first_frame);
+  RUN_TEST(test_link_established_by_first_valid_frame);
   RUN_TEST(test_stat_format);
   RUN_TEST(test_seat_threshold);
   return UNITY_END();
