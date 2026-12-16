@@ -49,12 +49,13 @@ function render(s) {
   // 在线
   setOnline(s.online);
 
-  // 保护故障位：1=低压 2=过流 4=过温
+  // 保护故障位：1=低压 2=过流 4=过温 8=传感器故障
   const fault = s.fault || 0;
   const faultNames = [];
   if (fault & 1) faultNames.push("低压");
   if (fault & 2) faultNames.push("过流");
   if (fault & 4) faultNames.push("过温");
+  if (fault & 8) faultNames.push("传感器故障");
   $("chip-fault").style.display = fault ? "" : "none";
   $("fault-text").textContent = faultNames.length ? faultNames.join("/") : "保护";
 

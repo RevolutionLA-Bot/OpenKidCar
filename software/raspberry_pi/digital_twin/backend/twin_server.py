@@ -213,6 +213,7 @@ class TwinCore:
                 if self.ceb.fault & 1: names.append("低压")
                 if self.ceb.fault & 2: names.append("过流")
                 if self.ceb.fault & 4: names.append("过温")
+                if self.ceb.fault & 8: names.append("传感器故障")
                 self.log("⚠️ 保护: " + ("/".join(names) if names else "恢复正常"))
 
     # ---------- 小车端命令入口 ----------

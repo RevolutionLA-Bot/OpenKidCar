@@ -100,8 +100,8 @@ int hal_analog_throttle(void) { return ramp(3000, 1023); }   // 3 秒一个油�
 int hal_analog_brake(void)    { return 0; }                  // native 演示默认不踩刹车；刹车逻辑由纯函数单测覆盖
 int hal_analog_seat(void)     { return hal_millis() > 1500 ? 800 : 0; }  // 1.5s 后"坐下"
 int hal_analog_voltage(void)  { return 665; }   // 24V 系统，30K:4.7K 分压 → 24.0V
-int hal_analog_temp(void)     { return 300; }   // 模拟 30℃（标定后替换）
-int hal_analog_current(void)  { return 100; }   // 模拟约 2.9A（标定后替换）
+int hal_analog_temp(void)     { return 456; }   // 10K 上拉 + 10K NTC(B=3950)：adc 456 ≈ 30℃
+int hal_analog_current(void)  { return 512; }   // ACS712 零点 2.5V ≈ adc 512 → 0.0A
 
 // ---- 输出：打印到 stderr（不污染 stdout 协议流）----
 void hal_set_motor(int pwm) { fprintf(stderr, "[SIM] motor PWM=%d\n", pwm); }

@@ -111,6 +111,14 @@ static int adc_to_current_x10(void) {
   return cal::current_x10(hal_analog_current());
 }
 
+// 传感器健康：任一路模拟量越界（短路/断线）都判故障。
+// 越界读数不能按公式算成"某个温度/电流"继续用，必须置故障位并断动力。
+static bool sensors_ok(void) {
+  return !cal::volt_fault(hal_analog_voltage()) &&
+         !cal::ntc_fault(hal_analog_temp()) &&
+         !cal::current_fault(hal_analog_current());
+}
+
 // ================= 上报状态 =================
 // 纯格式化函数，便于单测字段顺序（协议 V0.5）：
 // 速度,油门,档位,电压(0.1V),温度,电流(0.1A),刹车,故障位
@@ -302,6 +310,14 @@ static int compute_motor_pwm(int throttle_pct, int brake_pct, int gear,
   return capped;
 }
 
+// 保护故障 + 安全状态 → 电机输出（纯函数，便于单测"故障必断动力"）
+static int drive_pwm(uint8_t faults, int throttle_pct, int brake_pct, int gear,
+                     int wheel_kph, bool brake_cmd, bool ebrk, bool failsafe) {
+  if (faults) return 0;
+  return compute_motor_pwm(throttle_pct, brake_pct, gear, wheel_kph,
+                           brake_cmd, ebrk, failsafe);
+}
+
 static void drive_motor(void) {
   int throttle = adc_to_throttle_pct();
   int brake = adc_to_brake_pct();
@@ -309,10 +325,9 @@ static void drive_motor(void) {
   bool failsafe = (hal_millis() - g_last_cmd_ms > HEARTBEAT_TIMEOUT_MS);
 
   g_faults = protection::evaluate(adc_to_voltage_x10(), adc_to_current_x10(),
-                                  adc_to_temp());
-  int pwm = g_faults ? 0 : compute_motor_pwm(throttle, brake, g_gear,
-                                             hal_read_speed_kph(), g_brake,
-                                             g_ebrk, failsafe);
+                                  adc_to_temp(), sensors_ok());
+  int pwm = drive_pwm(g_faults, throttle, brake, g_gear,
+                      hal_read_speed_kph(), g_brake, g_ebrk, failsafe);
   hal_set_motor(pwm);
 
   // 刹车灯：物理踏板深度优先映射亮度；缓刹/急刹保持最亮
@@ -423,8 +438,12 @@ int test_format_stat(char* out, size_t n, int speed, int throttle, int gear,
   return format_stat(out, n, speed, throttle, gear, volt_x10, temp,
                      current_x10, brake, faults);
 }
-uint8_t test_protection_eval(int v, int i, int t) {
-  return protection::evaluate(v, i, t);
+uint8_t test_protection_eval(int v, int i, int t, bool sensor_ok) {
+  return protection::evaluate(v, i, t, sensor_ok);
+}
+int test_drive_pwm(uint8_t faults, int throttle, int brake, int gear, int wheel,
+                   bool brake_cmd, bool ebrk, bool failsafe) {
+  return drive_pwm(faults, throttle, brake, gear, wheel, brake_cmd, ebrk, failsafe);
 }
 void test_reset(void) { g_gear = 2; g_light = false; g_mute = 0;
   g_steer = 90; g_strip_mode = 0; g_brake = false; g_ebrk = false; g_horn = false; }

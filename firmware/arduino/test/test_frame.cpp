@@ -31,7 +31,9 @@ bool test_seat_from_adc(int adc);
 int test_format_stat(char* out, size_t n, int speed, int throttle, int gear,
                      int volt_x10, int temp, int current_x10, int brake,
                      uint8_t faults);
-uint8_t test_protection_eval(int v, int i, int t);
+uint8_t test_protection_eval(int v, int i, int t, bool sensor_ok);
+int test_drive_pwm(uint8_t faults, int throttle, int brake, int gear, int wheel,
+                   bool brake_cmd, bool ebrk, bool failsafe);
 void test_reset(void);
 }
 
@@ -279,21 +281,79 @@ void test_motor_safety_priority(void) {
 
 // ---- 保护阈值 ----
 void test_protection(void) {
-  TEST_ASSERT_EQUAL_INT(0, test_protection_eval(240, 100, 30));
-  TEST_ASSERT_BITS_HIGH(protection::LOW_VOLTAGE, test_protection_eval(200, 100, 30));
-  TEST_ASSERT_BITS_HIGH(protection::OVERCURRENT, test_protection_eval(240, 300, 30));
-  TEST_ASSERT_BITS_HIGH(protection::OVERTEMP, test_protection_eval(240, 100, 80));
-  uint8_t all = test_protection_eval(200, 300, 80);
+  TEST_ASSERT_EQUAL_INT(0, test_protection_eval(240, 100, 30, true));
+  TEST_ASSERT_BITS_HIGH(protection::LOW_VOLTAGE, test_protection_eval(200, 100, 30, true));
+  TEST_ASSERT_BITS_HIGH(protection::OVERCURRENT, test_protection_eval(240, 300, 30, true));
+  TEST_ASSERT_BITS_HIGH(protection::OVERTEMP, test_protection_eval(240, 100, 80, true));
+  uint8_t all = test_protection_eval(200, 300, 80, true);
   TEST_ASSERT_BITS_HIGH(protection::LOW_VOLTAGE | protection::OVERCURRENT | protection::OVERTEMP, all);
+  // 传感器越界单独置位，不与三个阈值位混淆
+  TEST_ASSERT_BITS_HIGH(protection::SENSOR_FAULT, test_protection_eval(240, 100, 30, false));
 }
 
 // ---- 24V ADC 标定 ----
 void test_calibration(void) {
   TEST_ASSERT_EQUAL_INT(240, cal::voltage_x10(665));   // 24.0V
   TEST_ASSERT_EQUAL_INT(369, cal::voltage_x10(1023));  // 36.9V
-  TEST_ASSERT_EQUAL_INT(150, cal::current_x10(512));   // 15.0A
+  TEST_ASSERT_EQUAL_INT(0, cal::current_x10(512));     // 2.5V 零点 → 0.0A（ACS712）
   TEST_ASSERT_EQUAL_INT(100, cal::adc_pct(1023));
   TEST_ASSERT_EQUAL_INT(0, cal::adc_pct(0));
+}
+
+// ============================================================
+// #12 NTC 温度换算（10K 上拉 + 10K NTC B=3950）
+// 该接法下 ADC 随温度升高而下降：25℃→adc≈512，50℃→adc≈270，75℃→adc≈133
+// ============================================================
+void test_ntc_temperature_conversion(void) {
+  TEST_ASSERT_INT_WITHIN(3, 25, cal::temp_c(512));
+  TEST_ASSERT_INT_WITHIN(3, 50, cal::temp_c(270));
+  TEST_ASSERT_INT_WITHIN(3, 75, cal::temp_c(133));
+}
+
+void test_overtemp_trips_at_75c(void) {
+  // 75℃ 对应的 ADC 读数必须触发过温保护
+  TEST_ASSERT_BITS_HIGH(protection::OVERTEMP,
+                        test_protection_eval(240, 100, cal::temp_c(133), true));
+}
+
+// ============================================================
+// #13 电流换算（ACS712-30A：零点 2.5V，灵敏度 66mV/A）
+// 0A → adc≈512；28A → V=2.5+28×0.066=4.348V → adc≈890
+// ============================================================
+void test_current_zero_point(void) {
+  TEST_ASSERT_EQUAL_INT(0, cal::current_x10(512));   // 2.5V 零点必须报 0.0A
+}
+
+void test_overcurrent_trips_at_28a(void) {
+  TEST_ASSERT_BITS_HIGH(protection::OVERCURRENT,
+                        test_protection_eval(240, cal::current_x10(890), 30, true));
+}
+
+// ============================================================
+// #12/#13 ADC 越界 = 传感器故障：置故障位并断动力，
+// 不能按公式算出一个"极端温度/电流"继续用
+// ============================================================
+void test_sensor_out_of_range_flags(void) {
+  TEST_ASSERT_TRUE(cal::ntc_fault(0));        // NTC 短路
+  TEST_ASSERT_TRUE(cal::ntc_fault(1023));     // NTC 断线
+  TEST_ASSERT_FALSE(cal::ntc_fault(512));     // 正常读数
+  TEST_ASSERT_TRUE(cal::current_fault(0));    // 电流传感器掉线/短路
+  TEST_ASSERT_TRUE(cal::current_fault(1023)); // 超量程
+  TEST_ASSERT_FALSE(cal::current_fault(512)); // 零点正常
+  TEST_ASSERT_TRUE(cal::volt_fault(0));       // 分压下臂短路/采样线断
+  TEST_ASSERT_TRUE(cal::volt_fault(1023));    // 分压上臂短路
+  TEST_ASSERT_FALSE(cal::volt_fault(665));    // 24.0V 正常
+}
+
+void test_sensor_fault_cuts_power(void) {
+  // 故障位非 0 → 动力必须为 0（油门 100%、2 档、无其他安全条件）
+  uint8_t f = test_protection_eval(240, 100, 30, false);
+  TEST_ASSERT_BITS_HIGH(protection::SENSOR_FAULT, f);
+  TEST_ASSERT_EQUAL_INT(0, test_drive_pwm(f, 100, 0, 2, 0, false, false, false));
+  // 对照：无故障时同样的输入必须能出动力（证明不是把正常链路也判死）
+  uint8_t ok = test_protection_eval(240, 100, 30, true);
+  TEST_ASSERT_EQUAL_INT(0, ok);
+  TEST_ASSERT_GREATER_THAN(0, test_drive_pwm(ok, 100, 0, 2, 0, false, false, false));
 }
 
 // ---- STAT 帧字段顺序与 24V 格式 ----
@@ -367,6 +427,12 @@ int main(void) {
   RUN_TEST(test_motor_wheel_derating);
   RUN_TEST(test_protection);
   RUN_TEST(test_calibration);
+  RUN_TEST(test_ntc_temperature_conversion);
+  RUN_TEST(test_overtemp_trips_at_75c);
+  RUN_TEST(test_current_zero_point);
+  RUN_TEST(test_overcurrent_trips_at_28a);
+  RUN_TEST(test_sensor_out_of_range_flags);
+  RUN_TEST(test_sensor_fault_cuts_power);
   RUN_TEST(test_stat_format);
   RUN_TEST(test_seat_threshold);
   return UNITY_END();
