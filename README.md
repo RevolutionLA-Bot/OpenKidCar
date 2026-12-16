@@ -196,7 +196,7 @@ OpenKidCar 采用类似真实汽车的分层设计：
 
 已实现：
 
-✅ Raspberry Pi 与 Arduino 通信（协议 V0.4，CRC 校验 / 心跳 / 安全命令 / 物理刹车状态）
+✅ Raspberry Pi 与 Arduino 通信（协议 V0.5，CRC 校验 / 心跳 / 安全命令 / 物理刹车状态）
 
 ✅ 大脑（决策）+ 小脑（执行）真实协同，信号走真实协议链路
 

@@ -165,6 +165,7 @@ class RealCerebellum:
         self.current = 0.0
         self.temp = 32
         self.steer = 0.0
+        self.fault = 0      # 保护故障位：1=低压 2=过流 4=过温
         self.seat = False   # 上下电状态（真实模式暂由继电器控制，占位防崩溃）
 
     # ---------- 命令（发给 Arduino，决策类） ----------
@@ -216,6 +217,8 @@ class RealCerebellum:
                 self.current = float(parts[5])
             if len(parts) >= 7:
                 self.brake = int(float(parts[6]))
+            if len(parts) >= 8:
+                self.fault = int(float(parts[7]))
         except (ValueError, IndexError):
             pass
 
@@ -455,6 +458,7 @@ class TwinCore:
             "speed": c.speed,
             "throttle": c.throttle,
             "brake": c.brake,
+            "fault": c.fault,
             "gear": c.gear,
             "steer": c.steer,
             "light": c.light,

@@ -29,7 +29,8 @@ int test_compute_motor_pwm(int throttle, int brake, int gear, int wheel,
                            bool brake_cmd, bool ebrk, bool failsafe);
 bool test_seat_from_adc(int adc);
 int test_format_stat(char* out, size_t n, int speed, int throttle, int gear,
-                     int volt_x10, int temp, int current_x10, int brake);
+                     int volt_x10, int temp, int current_x10, int brake,
+                     uint8_t faults);
 uint8_t test_protection_eval(int v, int i, int t);
 void test_reset(void);
 }
@@ -298,13 +299,13 @@ void test_calibration(void) {
 // ---- STAT 帧字段顺序与 24V 格式 ----
 void test_stat_format(void) {
   char out[64];
-  int n = test_format_stat(out, sizeof(out), 12, 55, 3, 246, 32, 32, 0);
+  int n = test_format_stat(out, sizeof(out), 12, 55, 3, 246, 32, 32, 0, 0);
   TEST_ASSERT_GREATER_THAN(0, n);
-  TEST_ASSERT_EQUAL_STRING("12,55,3,24.6,32,3.2,0", out);
+  TEST_ASSERT_EQUAL_STRING("12,55,3,24.6,32,3.2,0,0", out);
 
-  n = test_format_stat(out, sizeof(out), -3, 0, -1, 222, 30, 0, 8);
+  n = test_format_stat(out, sizeof(out), -3, 0, -1, 222, 30, 0, 8, 3);
   TEST_ASSERT_GREATER_THAN(0, n);
-  TEST_ASSERT_EQUAL_STRING("-3,0,-1,22.2,30,0.0,8", out);
+  TEST_ASSERT_EQUAL_STRING("-3,0,-1,22.2,30,0.0,8,3", out);
 }
 
 // ---- 坐姿阈值 ----

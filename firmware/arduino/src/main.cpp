@@ -112,23 +112,24 @@ static int adc_to_current_x10(void) {
 }
 
 // ================= 上报状态 =================
-// 纯格式化函数，便于单测字段顺序（协议 V0.4）：
-// 速度,油门,档位,电压(0.1V),温度,电流(0.1A),刹车
+// 纯格式化函数，便于单测字段顺序（协议 V0.5）：
+// 速度,油门,档位,电压(0.1V),温度,电流(0.1A),刹车,故障位
 static int format_stat(char* out, size_t n, int speed, int throttle, int gear,
-                       int volt_x10, int temp, int current_x10, int brake) {
-  return snprintf(out, n, "%d,%d,%d,%d.%d,%d,%d.%d,%d",
+                       int volt_x10, int temp, int current_x10, int brake,
+                       uint8_t faults) {
+  return snprintf(out, n, "%d,%d,%d,%d.%d,%d,%d.%d,%d,%d",
                   speed, throttle, gear,
                   volt_x10 / 10, volt_x10 % 10,
                   temp,
                   current_x10 / 10, current_x10 % 10,
-                  brake);
+                  brake, faults);
 }
 
 static void report_status(void) {
   char params[64];
   format_stat(params, sizeof(params), estimate_speed(), adc_to_throttle_pct(),
               g_gear, adc_to_voltage_x10(), adc_to_temp(),
-              adc_to_current_x10(), adc_to_brake_pct());
+              adc_to_current_x10(), adc_to_brake_pct(), g_faults);
   send_frame(cmd::STAT, params);
 }
 
@@ -333,7 +334,7 @@ void setup() {
   hal_serial_begin(115200);
   // 上电就绪通知大脑
   hal_delay(100);  // 等待串口稳定
-  send_frame(cmd::READY, "V0.4");
+  send_frame(cmd::READY, "V0.5");
 }
 
 void loop() {
@@ -417,9 +418,10 @@ int test_compute_motor_pwm(int throttle, int brake, int gear, int wheel,
 }
 bool test_seat_from_adc(int adc) { return seat_state_from_adc(adc); }
 int test_format_stat(char* out, size_t n, int speed, int throttle, int gear,
-                     int volt_x10, int temp, int current_x10, int brake) {
+                     int volt_x10, int temp, int current_x10, int brake,
+                     uint8_t faults) {
   return format_stat(out, n, speed, throttle, gear, volt_x10, temp,
-                     current_x10, brake);
+                     current_x10, brake, faults);
 }
 uint8_t test_protection_eval(int v, int i, int t) {
   return protection::evaluate(v, i, t);

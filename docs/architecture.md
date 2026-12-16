@@ -22,7 +22,7 @@
 │  │ · 心跳/离线检测  │  │ · TTS 语音反馈  │  └──────────────────┘   │
 │  └──────┬───────┘  └───────────────┘                          │
 │  ┌──────▼─────────────────────────────────────────────┐      │
-│  │        SerialLink · 协议 V0.4 编解码                  │      │
+│  │        SerialLink · 协议 V0.5 编解码                  │      │
 │  │        帧格式：#命令:参数;CK:CRC8\n                    │      │
 │  └──────┬─────────────────────────────────────────────┘      │
 └─────────┼─────────────────────────────────────────────────────┘
@@ -55,7 +55,7 @@
 |---|---|---|
 | **Brain 决策状态机** | 维护执行状态（档位/灯光/静音/急刹/在线）；处理小脑上行帧（READY/PONG/ACK/BTN/SEAT/EBRK/STAT）；心跳保活 + 离线检测 | `car_brain/brain.py` |
 | **语音层** | 主通道：干杯助手（xiaozhi）语音对话与控制；可选：vosk 离线指令识别 + edge-tts 反馈 | `digital_twin/backend/xiaozhi_bridge.py`、`car_brain/voice.py` |
-| **SerialLink 协议层** | 协议 V0.4 帧编解码 + CRC8 校验；负责所有命令的收发 | `car_brain/serial_link.py` + `protocol/` |
+| **SerialLink 协议层** | 协议 V0.5 帧编解码 + CRC8 校验；负责所有命令的收发 | `car_brain/serial_link.py` + `protocol/` |
 | **TTS 语音反馈** | edge-tts 高质量语音（"晓晓"），可换音色 | `car_brain/tts.py` |
 | **数字孪生服务** | WebSocket 双端服务（小车端/家长端）、对讲音频与视频帧转发、GPS 模拟 | `digital_twin/backend/twin_server.py` |
 
@@ -97,7 +97,7 @@
 
 ## 通信协议
 
-Raspberry Pi 与 Arduino 通过串口（UART 115200）通信，协议 V0.4：
+Raspberry Pi 与 Arduino 通过串口（UART 115200）通信，协议 V0.5：
 - 帧格式：`#命令:参数;CK:XX\n`（CRC-8/ATM 校验，最大 128 字节）
 - 统一 ACK 应答、心跳 PING/PONG、离线检测
 - 详见 [communication_protocol.md](communication_protocol.md)
