@@ -368,6 +368,14 @@ py-xiaozhi/.venv/Scripts/python.exe digital_twin/backend/xiaozhi_bridge.py 8010
 
 # 🧩 硬件计划
 
+## 安全硬件基线（真车）
+
+- **动力**：24V 动力系统，主回路 30A 慢断保险、12AWG 线、XT90-S 防打火
+- **低压**：24V→5V/10A 分路供电（树莓派 5A / 灯带 5A / 外设 3A）
+- **制动**：机械刹车为主 + A1 断电辅助 + 自锁急停/接触器双通道
+- **转向**：机械转向，软件不控制前轮；D10 舵机仅台架演示
+- **车体**：承重结构用钢管/铝架，3D 打印只做装饰；详细约束见 [chassis_design.md](docs/chassis_design.md)
+
 当前实验平台：
 
 | 硬件 | 用途 |
