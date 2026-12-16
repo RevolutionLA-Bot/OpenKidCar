@@ -37,6 +37,7 @@ from aiohttp import web
 
 from car_brain.brain import Brain
 from car_brain.cerebellum_sim import CerebellumSim, Pipe
+from car_brain.login_guard import LoginGuard
 from car_brain.real_cerebellum import RealCerebellum
 from car_brain.serial_link import SerialLink
 from car_brain.protocol import commands as C
@@ -53,17 +54,9 @@ PARENT_DIR = os.path.join(FRONTEND, "parent")
 AUTH_PASSWORD = os.environ.get("OPENKIDCAR_PASSWORD", "").strip()
 _DEV_ALLOW_NO_PASSWORD = "--dev-allow-no-password" in sys.argv
 _SESSIONS = set()          # 已登录 session（内存，重启失效，够用）
-_FAILS = {}                # 登录失败计数 {ip: {"count": n, "first": ms}}（爆破防护）
-_FAIL_WINDOW_MS = 60_000   # 1 分钟内最多 10 次失败
-
-
-def _fail_window(ip: str, now_ms: int, purge: bool = False):
-    """维护失败窗口：超过窗口则清零。"""
-    rec = _FAILS.get(ip)
-    if rec and now_ms - rec["first"] > _FAIL_WINDOW_MS:
-        rec["count"] = 0
-    if purge and ip not in _FAILS:
-        _FAILS[ip] = {"count": 0, "first": now_ms}
+# 登录失败限速：1 分钟窗口内最多 10 次。窗口从第一次失败起算，失败**不刷新**起点，
+# 限速期间也不刷新——否则每 30 秒一次错密码就能把计数攒到 10 并锁死正确密码。
+_GUARD = LoginGuard()
 
 
 def _require_password() -> bool:
@@ -91,23 +84,21 @@ async def login_handler(request):
         return web.json_response({"ok": False, "error": "bad json"}, status=400)
     if not _require_password():
         return web.json_response({"ok": True, "skip": True})
-    # 登录爆破防护：同一来源连续失败达阈值则短暂锁
+    # 登录爆破防护：同一来源 1 分钟窗口内失败达 10 次则短暂锁；等满一个窗口必解开
     peer = request.transport.get_extra_info("peername")
     ip = peer[0] if peer else "unknown"
     now_ms = int(time.time() * 1000)
-    _fail_window(ip, now_ms, purge=True)
-    if _FAILS[ip]["count"] >= 10:
+    if not _GUARD.allowed(ip, now_ms):
         return web.json_response({"ok": False, "error": "too many attempts"}, status=429)
     if body.get("password") == AUTH_PASSWORD:
         import uuid
         sid = uuid.uuid4().hex
         _SESSIONS.add(sid)
-        _FAILS.pop(ip, None)   # 成功登录清零失败计数
+        _GUARD.clear(ip)   # 成功登录清零失败计数
         resp = web.json_response({"ok": True})
         resp.set_cookie("okc_session", sid, httponly=True, samesite="Lax", max_age=3600 * 8)
         return resp
-    _FAILS[ip]["count"] += 1
-    _FAILS[ip]["first"] = now_ms
+    _GUARD.record_failure(ip, now_ms)
     return web.json_response({"ok": False, "error": "wrong password"}, status=401)
 
 
