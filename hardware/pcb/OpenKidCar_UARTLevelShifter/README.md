@@ -10,8 +10,9 @@
 | 芯片 | U1 TXS0102DCT（双通道自动方向电平转换，SSOP-8 0.65mm） |
 | 电源 | VCCA = +3V3（Pi 侧），VCCB = +5V（Mega 侧）；两路各 100nF 去耦 |
 | 接口 | J1 1×4 Mega UART；J2 1×4 Pi UART；4×M3 安装孔 |
-| 过孔 | 0.4/0.2 mm（板级规则已设为最小 0.4/0.2 mm） |
-| 检查 | **PCB DRC 0 违例**；ERC 0 错误（仅引脚栅格警告） |
+| 过孔 | 0.6/0.3 mm（环宽 0.15 mm）；板级规则最小 0.56/0.3 mm、环宽 ≥0.13 mm（常规厂商能力） |
+| 铺铜 | F.Cu + B.Cu 双面连续 GND（安装孔周围禁铺） |
+| 检查 | **PCB DRC 0 违例**；ERC 0 错误（8 条引脚栅格警告） |
 
 ## 引脚定义
 
@@ -35,7 +36,9 @@
 ## 布线说明
 
 - U1 外侧引脚（1/4/5/8）在顶层直接出线，避开 0.65mm 间距内部扇出。
-- 电源/地（2/3/6/7）用焊盘内 0.4/0.2 过孔转到底层走线；底层铺 GND，安装孔周围禁铺。
+- 电源/地（2/3/6/7）在焊盘列外侧用 0.2 mm 短线扇出到 0.6/0.3 mm 过孔再转底层走线
+  （0.65 mm 间距里放不下 0.6 mm 过孔：相邻过孔只剩 0.05 mm，会短路）。
+- 顶、底层都铺 GND（顶层给 TX/RX 提供参考平面），安装孔周围禁铺。
 - TXS0102 的 OE（pin 6）直接接 +3V3，上电即使能。
 
 ## 文件
@@ -44,16 +47,20 @@
 |---|---|
 | `*.kicad_pro/sch/pcb` | KiCad 10 工程 |
 | `build_pcb.py` | 从零生成 PCB 的脚本 |
-| `manufacturing/gerbers/`、`manufacturing/drill/` | Gerber（8 个文件）与钻孔 |
+| `manufacturing/gerbers/`、`manufacturing/drill/` | Gerber（10 个文件，含 F.Paste/B.Paste 助焊层）与钻孔 |
+| `manufacturing/drc.rpt`、`manufacturing/erc.rpt` | kicad-cli 导出的 DRC / ERC 报告 |
 | `preview_top.png` | 3D 预览 |
 | `../../circuit/OpenKidCar_UARTLevelShifter_*` | 原理图 PDF/SVG、分组 BOM |
 
 ## 重新生成与导出
 
 ```bash
+# KiCad 装在别处时用 KICAD_FOOTPRINT_DIR 指向官方封装库目录
 "C:/Program Files/KiCad/10.0/bin/python.exe" hardware/pcb/OpenKidCar_UARTLevelShifter/build_pcb.py
-kicad-cli pcb export gerbers -o manufacturing/gerbers -l F.Cu,B.Cu,F.Mask,B.Mask,F.Silkscreen,B.Silkscreen,Edge.Cuts OpenKidCar_UARTLevelShifter.kicad_pcb
+kicad-cli pcb export gerbers -o manufacturing/gerbers -l F.Cu,B.Cu,F.Mask,B.Mask,F.Paste,B.Paste,F.Silkscreen,B.Silkscreen,Edge.Cuts OpenKidCar_UARTLevelShifter.kicad_pcb
 kicad-cli pcb export drill -o manufacturing/drill --excellon-units mm OpenKidCar_UARTLevelShifter.kicad_pcb
+kicad-cli pcb drc --exit-code-violations --schematic-parity -o manufacturing/drc.rpt OpenKidCar_UARTLevelShifter.kicad_pcb
+kicad-cli sch erc -o manufacturing/erc.rpt OpenKidCar_UARTLevelShifter.kicad_sch
 ```
 
 ## 边界
