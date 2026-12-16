@@ -224,7 +224,7 @@ class TestBrainSide(unittest.TestCase):
         brain = Brain(link)
         brain.set_gear(0)
         brain.set_gear(5)
-        self.assertEqual(2, brain.gear)
+        self.assertEqual(1, brain.gear)   # 默认最低档（与固件上电默认一致）
         self.assertEqual([], [c for c, _ in link.sent if c == C.GEAR])
 
 

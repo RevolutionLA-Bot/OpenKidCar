@@ -23,7 +23,8 @@
 #include "hal/protection.h"
 
 // ================= 全局状态 =================
-static int   g_gear = 2;          // 速度档位（1-4），默认 2 档
+static const int DEFAULT_GEAR = 1;   // 上电默认档：最低档（家长设的档位靠 EEPROM 掉电保持）
+static int   g_gear = DEFAULT_GEAR; // 速度档位（-1=R / 1-4），setup() 里由 hal_gear_load() 覆盖
 static bool  g_light = false;     // 前大灯
 static int   g_mute = 0;          // 引擎音效静音 0/1
 static int   g_steer = 90;        // 转向角度 0-180，90=直行
@@ -50,6 +51,12 @@ static bool failsafe_active(bool link_ok, unsigned long now_ms,
 // 档位对应的速度上限（km/h）
 static const int GEAR_SPEED_MAX[] = {0, 10, 15, 20, 25};
 static const int R_SPEED_MAX = 6;  // R 档倒车速度上限（km/h），慢速安全
+// 换档前置：车辆必须静止（轮速 ≤ 0.5 km/h）。行进中挂 R 会让电调先急刹再反转
+static const int GEAR_CHANGE_MAX_SPEED_KPH = 0;   // 轮速读数是整数 km/h，0 即静止
+
+static int gear_from_storage(int saved) {
+  return (saved == -1 || (saved >= 1 && saved <= 4)) ? saved : DEFAULT_GEAR;
+}
 // 物理刹车踏板死区：A1 读数超过该百分比即视为踩下，优先切断动力
 static const int BRAKE_PEDAL_DEADZONE_PCT = 5;
 // 油门"回零"死区：解除急刹/失效安全恢复后，油门必须回到该百分比以内才重新给动力
@@ -163,7 +170,13 @@ static void handle_command(const char* c, const char* p) {
   if (strcmp(c, cmd::GEAR) == 0) {
     int v = atoi(p);
     if (!(v == -1 || (v >= 1 && v <= 4))) { send_ack_err("INVALID_ARG"); return; }  // -1=R倒车, 1-4前进
+    // 换档必须车辆静止（家长端与服务端也有同样的前置，这里是最后一道）
+    if (hal_read_speed_kph() > GEAR_CHANGE_MAX_SPEED_KPH) {
+      send_ack_err("MOVING");
+      return;
+    }
     g_gear = v;
+    hal_gear_save(v);            // 掉电保持
     send_ack_ok();
     return;
   }
@@ -397,6 +410,8 @@ extern "C" {
 void setup() {
   hal_init();
   hal_serial_begin(115200);
+  // 档位掉电保持：读 EEPROM；全新固件/数据损坏回落最低档
+  g_gear = gear_from_storage(hal_gear_load());
   // 上电就绪通知大脑
   hal_delay(100);  // 等待串口稳定
   send_frame(cmd::READY, "V0.5");
@@ -495,10 +510,11 @@ bool test_failsafe_active(bool link_ok, unsigned long now_ms,
 bool test_failsafe_now(void) {
   return failsafe_active(g_link_ok, hal_millis(), g_last_cmd_ms);
 }
-void test_reset(void) { g_gear = 2; g_light = false; g_mute = 0;
+void test_reset(void) { g_gear = DEFAULT_GEAR; g_light = false; g_mute = 0;
   g_steer = 90; g_strip_mode = 0; g_brake = false; g_ebrk = false; g_horn = false;
   g_link_ok = false; g_last_cmd_ms = 0; g_line_len = 0;
   g_await_zero_throttle = false; }
+void test_boot(void) { g_gear = gear_from_storage(hal_gear_load()); }
 }
 #elif !defined(UNIT_TEST)
 // native 正常构建：提供 main()（pio run -e native）

@@ -15,6 +15,7 @@
 
 #include <Adafruit_NeoPixel.h>
 #include <Arduino.h>
+#include <EEPROM.h>
 #include <Servo.h>
 
 // ---- 引脚定义（与 docs/hardware_io_map.md 保持一致）----
@@ -176,4 +177,22 @@ int hal_read_speed_kph(void) {
   last_ms = now_ms;
   last_speed = (int)(wheelspeed::kph(ticks, dt_ms) + 0.5f);
   return last_speed;
+}
+
+// 真实硬件不支持轮速覆盖（测试/调试用接口，保留以对齐 HAL 声明）
+void hal_set_speed_override(int kph) { (void)kph; }
+
+// ---- 档位掉电保持（EEPROM：1 字节魔数 + 1 字节档位编码）----
+static const int EEPROM_GEAR_ADDR = 0;
+static const uint8_t EEPROM_GEAR_MAGIC = 0xA5;
+
+int hal_gear_load(void) {
+  if (EEPROM.read(EEPROM_GEAR_ADDR) != EEPROM_GEAR_MAGIC) return 0;
+  int v = (int)EEPROM.read(EEPROM_GEAR_ADDR + 1) - 2;   // -1 → 1，1..4 → 3..6
+  return (v == -1 || (v >= 1 && v <= 4)) ? v : 0;
+}
+
+void hal_gear_save(int gear) {
+  EEPROM.update(EEPROM_GEAR_ADDR, EEPROM_GEAR_MAGIC);
+  EEPROM.update(EEPROM_GEAR_ADDR + 1, (uint8_t)(gear + 2));   // update：值没变不写，省寿命
 }

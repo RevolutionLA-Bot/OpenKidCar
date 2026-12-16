@@ -38,11 +38,7 @@ COMMAND_RULES = (
     # ---- 静音 ----
     (("取消静音", "解除静音", "关闭静音", "恢复声音"), ("mute", "off")),
     (("静音", "安静"), ("mute", "on")),
-    # ---- 档位 ----
-    (("一档", "1档"), ("gear", 1)),
-    (("二档", "2档"), ("gear", 2)),
-    (("三档", "3档"), ("gear", 3)),
-    (("四档", "4档"), ("gear", 4)),
+    # ---- 档位：已移除（档位控制权归家长端，见 issue #9）----
     # ---- 喇叭 / 转向 ----
     (("鸣笛", "按喇叭", "响喇叭"), ("horn", "on")),
     (("停止鸣笛", "不鸣笛", "喇叭关"), ("horn", "off")),
@@ -52,6 +48,29 @@ COMMAND_RULES = (
     # ---- 急刹 ----
     (("刹车", "急刹", "紧急刹车", "停车"), ("ebrk", None)),
 )
+
+# 否定词：关键词前 3 个字符内出现这些词就不执行该指令。
+# 纯子串匹配下"别停车""不要刹车"都会触发急刹——孩子一句话就能把载人车急刹掉。
+_NEGATIONS = ("别", "不要", "不用", "不能", "甭", "先别")
+
+
+def match_command(text: str):
+    """纯函数：识别文本 → (指令, 参数) 或 None。
+
+    按关键词长度降序匹配（先长后短，避免"开灯"抢走"打开灯带"），
+    并对否定句式做过滤（"别停车"不触发急刹）。
+    """
+    rules = [(kw, cmd) for keywords, cmd in COMMAND_RULES for kw in keywords]
+    rules.sort(key=lambda x: len(x[0]), reverse=True)
+    for kw, cmd in rules:
+        idx = text.find(kw)
+        if idx < 0:
+            continue
+        prefix = text[max(0, idx - 3):idx]
+        if any(neg in prefix for neg in _NEGATIONS):
+            continue
+        return cmd
+    return None
 
 
 def default_model_path():
@@ -100,14 +119,7 @@ class VoiceController:
         return "干杯" in text
 
     def _match_command(self, text: str):
-        # 按关键词长度降序匹配：先匹配长的、具体的（如"打开灯带"），
-        # 避免被短关键词（如"开灯"）误匹配。
-        rules = [(kw, cmd) for keywords, cmd in COMMAND_RULES for kw in keywords]
-        rules.sort(key=lambda x: len(x[0]), reverse=True)
-        for kw, cmd in rules:
-            if kw in text:
-                return cmd
-        return None
+        return match_command(text)
 
     def _handle_text(self, text: str):
         text = text.replace(" ", "").replace("　", "")

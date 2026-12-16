@@ -115,8 +115,23 @@ void hal_set_strip(int mode, uint32_t color, uint8_t brightness) {
 }
 
 // ---- 输入：轮速（sim 端无硬件，用油门估算，供速度闭环演示）----
+static int g_speed_override = -1;   // 测试/调试用：>=0 时覆盖读数
+
 int hal_read_speed_kph(void) {
+  if (g_speed_override >= 0) return g_speed_override;
   int thr = hal_analog_throttle();
   // 模拟：满油门约 25km/h（4 档上限），linear 估算
   return thr * 25 / 1023;
 }
+
+void hal_set_speed_override(int kph) { g_speed_override = kph; }
+
+// ---- 档位掉电保持（sim：进程内变量，语义与 EEPROM 一致）----
+static int g_sim_gear_store = 0;   // 0 = 无有效值
+
+int hal_gear_load(void) {
+  int v = g_sim_gear_store;
+  return (v == -1 || (v >= 1 && v <= 4)) ? v : 0;
+}
+
+void hal_gear_save(int gear) { g_sim_gear_store = gear; }

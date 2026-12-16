@@ -211,12 +211,8 @@ function syncSlider(slider, v, readEl, suffix = "") {
 }
 
 // ================= 档位 =================
-document.querySelectorAll(".gear").forEach((b) => {
-  b.addEventListener("click", () => {
-    send({ type: "gear", value: parseInt(b.dataset.g) });
-    addLog(`档位 → D${b.dataset.g}`);
-  });
-});
+// 只读显示：档位由家长端设置（PRD F-DRV-04 / F-APP-01），小车端不提供换档入口。
+// 服务端同样拒绝来自小车端 WS 的 gear 命令（见 twin_server.handle_kid_command）。
 
 // ================= 转向手柄 =================
 const steer = $("steer");

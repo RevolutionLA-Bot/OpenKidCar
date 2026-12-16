@@ -54,3 +54,14 @@ void hal_set_strip(int mode, uint32_t color, uint8_t brightness);  // D11 灯带
 
 // ---- 输入：轮速（真实速度闭环用）----
 int hal_read_speed_kph(void);               // 轮速传感器实测速度 km/h（有符号，负=倒车）
+
+// ---- 档位掉电保持（EEPROM）----
+// 读出上次保存的档位；没有有效值（全新固件/数据损坏）返回 0，由调用方回落到默认档
+int hal_gear_load(void);
+// 保存档位（-1 或 1-4）；非法值写入后 hal_gear_load() 会判为无效
+void hal_gear_save(int gear);
+
+// ---- 测试/调试用：轮速覆盖 ----
+// kph >= 0 时 hal_read_speed_kph() 返回该值；传负值取消覆盖。
+// 真实硬件（hal_mega）不支持覆盖，调用为无效果；单测靠它构造"行进中换档"场景。
+void hal_set_speed_override(int kph);

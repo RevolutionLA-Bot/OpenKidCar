@@ -27,7 +27,7 @@ class Brain:
         self.heartbeat_interval = heartbeat_interval
 
         # ---- 大脑维护的状态视图（以大脑决策为准）----
-        self.gear = 2
+        self.gear = 1
         self.light = False
         self.strip = False
         self.mute = False
@@ -90,8 +90,9 @@ class Brain:
             self._emit("online")
         if cmd == C.READY:
             self._emit("ready", params)
-            # 握手：向小脑重新同步当前状态
-            self._send(C.GEAR, str(self.gear))
+            # 握手：向小脑重新同步灯光/静音状态。
+            # **不同步档位**：档位由家长设置并在小脑侧掉电保持（EEPROM），
+            # 大脑再推一次会把家长设的档位覆盖掉。
             self._send(C.LIGHT, "ON" if self.light else "OFF")
             self._send(C.MUTE, "ON" if self.mute else "OFF")
         elif cmd == C.PONG:

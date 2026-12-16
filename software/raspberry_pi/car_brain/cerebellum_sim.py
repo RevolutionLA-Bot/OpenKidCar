@@ -52,7 +52,7 @@ class CerebellumSim:
         self.link = SerialLink(pipe)
         self.throttle = 0
         self.brake = 0
-        self.gear = 2
+        self.gear = 1
         self.light = False
         self.strip = False
         self.strip_mode = 0

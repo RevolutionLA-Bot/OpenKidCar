@@ -140,17 +140,8 @@ class XiaozhiSession:
             },
         },
         {
-            "name": "car.gear",
-            "description": "设置小车档位。触发词：一档、二档、三档、四档。参数 gear: 1-4。",
-            "inputSchema": {
-                "type": "object",
-                "properties": {"gear": {"type": "integer", "minimum": 1, "maximum": 4, "description": "档位 1-4"}},
-                "required": ["gear"],
-            },
-        },
-        {
             "name": "car.ebrake",
-            "description": "触发小车紧急刹车。触发词：急刹、紧急刹车、停车。无参数。",
+            "description": "触发小车紧急刹车。触发词：急刹、紧急刹车。无参数。",
             "inputSchema": {"type": "object", "properties": {}},
         },
         {
@@ -172,10 +163,10 @@ class XiaozhiSession:
             "car.light": ("light", bool(args.get("on"))),
             "car.strip": ("strip", bool(args.get("on"))),
             "car.mute": ("mute", bool(args.get("on"))),
-            "car.gear": ("gear", int(args.get("gear", 2))),
             "car.horn": ("horn", bool(args.get("on"))),
             "car.ebrake": ("ebrk", None),
         }
+        # car.gear 已移除：档位控制权归家长端，AI 助手不能挂档（issue #9）
         if name not in action_map:
             self._send_mcp_error(rid, f"unknown tool {name}")
             return

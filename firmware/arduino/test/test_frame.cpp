@@ -10,6 +10,7 @@
 #include "crc8.h"
 #include "frame.h"
 #include "hal/calibration.h"
+#include "hal/hal.h"
 #include "hal/protection.h"
 #include "hal/wheel_speed.h"
 
@@ -40,6 +41,7 @@ bool test_link_ok(void);
 bool test_failsafe_active(bool link_ok, unsigned long now_ms,
                           unsigned long last_cmd_ms);
 bool test_failsafe_now(void);
+void test_boot(void);
 void test_reset(void);
 }
 
@@ -159,7 +161,7 @@ void test_decode_noise_robust(void) {
   TEST_ASSERT_FALSE(ok);   // 不完整帧不执行
   // 未知命令（handle_command 不应崩溃）
   test_handle_command("FOO", "BAR");
-  TEST_ASSERT_EQUAL_INT(2, test_get_gear());  // 状态不变
+  TEST_ASSERT_EQUAL_INT(1, test_get_gear());  // 状态不变
 }
 
 // ============================================================
@@ -180,9 +182,9 @@ void test_gear_reverse(void) {
 
 void test_gear_invalid(void) {
   test_handle_command("GEAR", "5");  // 超出 1-4
-  TEST_ASSERT_EQUAL_INT(2, test_get_gear());  // 保持默认
+  TEST_ASSERT_EQUAL_INT(1, test_get_gear());  // 保持默认
   test_handle_command("GEAR", "0");
-  TEST_ASSERT_EQUAL_INT(2, test_get_gear());
+  TEST_ASSERT_EQUAL_INT(1, test_get_gear());
 }
 
 void test_light_on_off(void) {
@@ -265,7 +267,7 @@ void test_steer_invalid(void) {
 
 void test_unknown(void) {
   test_handle_command("FOO", "BAR");
-  TEST_ASSERT_EQUAL_INT(2, test_get_gear());  // 不崩溃、状态不变
+  TEST_ASSERT_EQUAL_INT(1, test_get_gear());  // 不崩溃、状态不变
 }
 
 // ---- 轮速换算（500ms 采样窗）----
@@ -395,6 +397,46 @@ void test_failsafe_recovery_waits_for_zero_throttle(void) {
 }
 
 // ============================================================
+// #9 档位控制权：上电默认最低档、掉电保持、换档必须车辆静止
+// ============================================================
+void test_gear_default_is_lowest(void) {
+  TEST_ASSERT_EQUAL_INT(1, test_get_gear());   // 改前默认 2 档（15km/h）
+}
+
+void test_gear_change_requires_standstill(void) {
+  hal_set_speed_override(10);                  // 行进中 10 km/h
+  test_handle_command("GEAR", "-1");
+  TEST_ASSERT_EQUAL_INT(1, test_get_gear());   // R 档被拒
+  test_handle_command("GEAR", "3");
+  TEST_ASSERT_EQUAL_INT(1, test_get_gear());   // 3 档同样被拒
+
+  hal_set_speed_override(0);                   // 静止
+  test_handle_command("GEAR", "-1");
+  TEST_ASSERT_EQUAL_INT(-1, test_get_gear());
+  test_handle_command("GEAR", "3");
+  TEST_ASSERT_EQUAL_INT(3, test_get_gear());
+
+  hal_set_speed_override(-1);                  // 取消覆盖
+}
+
+void test_gear_survives_power_cycle(void) {
+  hal_gear_save(0);                            // 模拟全新固件：无有效档位
+  test_boot();
+  TEST_ASSERT_EQUAL_INT(1, test_get_gear());   // 首次上电 = 最低档
+
+  hal_set_speed_override(0);
+  test_handle_command("GEAR", "3");            // 家长设 3 档
+  TEST_ASSERT_EQUAL_INT(3, test_get_gear());
+  hal_set_speed_override(-1);
+
+  test_reset();                                // 模拟断电（清运行态）
+  test_boot();                                 // 重新上电
+  TEST_ASSERT_EQUAL_INT(3, test_get_gear());   // 掉电保持
+
+  hal_gear_save(0);                            // 收尾：恢复"全新"状态
+}
+
+// ============================================================
 // #14 上电后前 3 秒失效安全：链路从未建立时必须恒为失效安全
 // ============================================================
 void test_failsafe_requires_link(void) {
@@ -516,6 +558,9 @@ int main(void) {
   RUN_TEST(test_link_established_by_first_valid_frame);
   RUN_TEST(test_ebrk_release_waits_for_zero_throttle);
   RUN_TEST(test_failsafe_recovery_waits_for_zero_throttle);
+  RUN_TEST(test_gear_default_is_lowest);
+  RUN_TEST(test_gear_change_requires_standstill);
+  RUN_TEST(test_gear_survives_power_cycle);
   RUN_TEST(test_stat_format);
   RUN_TEST(test_seat_threshold);
   return UNITY_END();

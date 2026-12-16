@@ -164,15 +164,14 @@ body::before {
 }
 .blk-label small { letter-spacing: 1px; }
 
-/* 档位 */
+/* 档位（只读显示：控制权归家长端，孩子点不动） */
 .gear-btns { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
 .gear {
   padding: 8px 0; border-radius: 8px;
   border: 1px solid var(--line); background: var(--panel-2);
   color: var(--dim); font-size: 13px; font-weight: 700; font-family: var(--font-num);
-  cursor: pointer; transition: all 0.15s;
+  text-align: center; user-select: none; transition: all 0.15s;
 }
-.gear:hover { border-color: var(--cyan); color: var(--cyan); }
 .gear.active { background: linear-gradient(180deg, rgba(34,211,238,0.2), rgba(34,211,238,0.05)); border-color: var(--cyan); color: var(--cyan); box-shadow: var(--glow); }
 
 /* 转向手柄（横向瘦长） */

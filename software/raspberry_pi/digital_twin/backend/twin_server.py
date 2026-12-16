@@ -46,6 +46,8 @@ FRONTEND = os.path.normpath(
 )
 KID_DIR = os.path.join(FRONTEND, "kid")
 PARENT_DIR = os.path.join(FRONTEND, "parent")
+# 换档前置：车辆必须静止（|速度| ≤ 0.5 km/h），与固件 GEAR_CHANGE_MAX_SPEED_KPH 一致
+GEAR_CHANGE_MAX_SPEED_KPH = 0.5
 
 # ---- 访问鉴权（P0-2 重做：密码门，方向①）----
 # 家长端 8001 需输入密码登录，session cookie 鉴权；token 只在服务端，不下发前端。
@@ -199,6 +201,7 @@ class TwinCore:
             # 真实模式：解析 Arduino 上报的 STAT 状态
             old_fault = getattr(self.ceb, "fault", 0)
             self.ceb.on_status(data)
+            self.brain.gear = self.ceb.gear   # 档位以小脑为准（家长设置 + 掉电保持）
             if self.ceb.fault != old_fault:
                 names = []
                 if self.ceb.fault & 1: names.append("低压")
@@ -225,9 +228,9 @@ class TwinCore:
             except (TypeError, ValueError):
                 return
         elif t == "gear":
-            g = _as_int(msg.get("value"), {-1, 1, 2, 3, 4})
-            if g is not None:
-                self.brain.set_gear(g)
+            # 档位控制权归家长：小车端只读显示，不接受换档（PRD F-DRV-04 / F-APP-01）
+            self.log("⚠️ 小车端不能换档：请在家长端设置")
+            return {"type": "error", "text": "档位由家长端设置"}
         elif t == "steer":
             try:
                 self.ceb.set_steer(float(msg.get("value")))
@@ -258,7 +261,11 @@ class TwinCore:
             # 家长远程设置档位（F-DRV-04 / F-APP-01），-1=R倒车
             g = _as_int(msg.get("value"), {-1, 1, 2, 3, 4})
             if g is None:
-                return
+                return {"type": "error", "text": "档位参数非法"}
+            # 换档前置：车辆必须静止（行进中挂 R 会让电调先急刹再反转）
+            if abs(self.ceb.speed) > GEAR_CHANGE_MAX_SPEED_KPH:
+                self.log("⚠️ 车辆行驶中，拒绝换档")
+                return {"type": "error", "text": "车辆行驶中不能换档，请先停车"}
             self.brain.set_gear(g)
             self.log(f"📱 家长设置档位 → {'R' if g == -1 else 'D' + str(g)}")
         elif t == "seat":
@@ -316,14 +323,13 @@ class TwinCore:
             self.brain.set_light(params == "on")
         elif cmd == "mute":
             self.brain.set_mute(params == "on")
-        elif cmd == "gear":
-            self.brain.set_gear(params)
         elif cmd == "ebrk":
             self.brain.remote_ebrake()
         elif cmd == "strip":
             self.brain.set_strip(1 if params == "on" else 0)
         elif cmd == "horn":
             self.ceb.set_horn(True)
+        # 语音不提供档位控制：档位由家长端设置（见 issue #9）
 
     # ---------- 状态 ----------
     def pump(self):
@@ -608,16 +614,12 @@ async def control_handler(request):
         brain.set_strip(1 if value else 0)
     elif action == "mute":
         brain.set_mute(bool(value))
-    elif action == "gear":
-        g = _as_int(value, {-1, 1, 2, 3, 4})
-        if g is None:
-            return web.json_response({"ok": False, "error": "invalid gear"}, status=400)
-        brain.set_gear(g)
     elif action == "horn":
         brain.set_horn(bool(value))
     elif action == "ebrk":
         brain.remote_ebrake()
     else:
+        # 档位（gear）故意不在这里：档位控制权归家长端，AI/语音不能挂档
         return web.json_response({"ok": False, "error": f"unknown action {action}"}, status=400)
     core.log(f"🎙 干杯助手控制: {action}={value}")
     return web.json_response({"ok": True})
