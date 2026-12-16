@@ -375,7 +375,7 @@ py-xiaozhi/.venv/Scripts/python.exe digital_twin/backend/xiaozhi_bridge.py 8010
 - **制动**：机械刹车为主 + A1 断电辅助 + 自锁急停/接触器双通道
 - **转向**：机械转向，软件不控制前轮；D10 舵机仅台架演示
 - **车体**：承重结构用钢管/铝架，3D 打印只做装饰；详细约束见 [chassis_design.md](docs/chassis_design.md)
-- **电子接口**：传感器保护板 v0.1（KiCad）：A0–A5 RC 滤波/钳位 + 24V 分压；UART 电平转换模块 v0.1（TXS0102DCT）、IO 转接板 v0.1，见 [hardware/circuit/README.md](hardware/circuit/README.md)
+- **电子接口**：传感器保护板 v0.1（KiCad）：A0–A5 RC 滤波/钳位 + 24V 分压；UART 电平转换模块 v0.1（TXS0102DCT）、IO 转接板 v0.1、急停/接触器控制板 v0.1，见 [hardware/circuit/README.md](hardware/circuit/README.md)
 
 当前实验平台：
 

@@ -1,0 +1,7 @@
+"Reference","Value","Datasheet","Footprint","Qty","DNP"
+"D1","1N4007","","Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal","1",""
+"H1-H4","M3","","MountingHole:MountingHole_3.2mm_M3","4",""
+"J1","24V_IN","","Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical","1",""
+"J2","ESTOP","","Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical","1",""
+"J3","CONTACTOR","","Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical","1",""
+"J4","24V_SENSE","","Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical","1",""

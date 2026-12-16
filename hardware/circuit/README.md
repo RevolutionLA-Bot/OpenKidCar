@@ -86,3 +86,16 @@
 - 顶层直接扇出；底层 +5V 与 GND 铺铜；无有源器件、无大电流路径。
 - 原理图 PDF：[`OpenKidCar_IOBreakout_schematic.pdf`](OpenKidCar_IOBreakout_schematic.pdf)；BOM：[`OpenKidCar_IOBreakout_BOM.csv`](OpenKidCar_IOBreakout_BOM.csv)。
 - PCB 100×80 mm，**DRC 0 违例**，ERC 0 错误。
+
+
+---
+
+# 急停/接触器控制板 v0.1
+
+> KiCad 工程：[`hardware/pcb/OpenKidCar_SafetyBoard/`](../pcb/OpenKidCar_SafetyBoard/)。
+
+- 低电流 24V 控制板：J1 24V_IN、J2 ESTOP（常闭自锁急停）、J3 CONTACTOR（24V 线圈）、J4 24V_SENSE（到传感器保护板 J2）。
+- D1 1N4007 为接触器线圈续流；急停硬件链路不经过 MCU。
+- **30A 主回路不经过本板**；主回路仍用板外 12AWG、30A 慢断保险与接触器主触点。
+- 原理图 PDF：[`OpenKidCar_SafetyBoard_schematic.pdf`](OpenKidCar_SafetyBoard_schematic.pdf)；BOM：[`OpenKidCar_SafetyBoard_BOM.csv`](OpenKidCar_SafetyBoard_BOM.csv)。
+- PCB 70×50 mm，**DRC 0 违例**，ERC 0 错误。
