@@ -100,6 +100,14 @@
 > ⚠️ **A3 测 24V 电压绝不可直连**，必须用 30K:4.7K 分压降到 0-5V，并加 1K 串联 + 0.1µF 滤波，否则烧 ADC。
 > ⚠️ A0/A1/A2/A4/A5 每路建议串 1K、并 0.1µF，A0/A1/A5 再加 5.1V 钳位；传感器线远离电机动力线。
 
+**推荐做法**：把上述保护做成独立模块——[传感器保护板 v0.1](../hardware/circuit/README.md)（KiCad 工程在 `hardware/pcb/OpenKidCar_SensorProtection/`）：
+
+- J1（1×10）接各传感器：5V、GND、A0_IN、A1_IN、A2_IN、A4_IN、A5_IN
+- J2（1×2）只接 24V 电池采样线
+- J3（1×12）用排线接 Mega：5V、GND、A0_PROT–A5_PROT
+
+保护板不承担电机大电流；J2 的 24V 仅经 30k 限流进分压。
+
 ---
 
 ## 5. 一键急刹双保险（安全红线，必须做）

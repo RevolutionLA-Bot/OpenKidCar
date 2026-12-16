@@ -49,3 +49,6 @@ skills-lock.json
 
 # FreeCAD 备份文件
 *.FCBak
+
+# KiCad 本地状态
+*.kicad_prl

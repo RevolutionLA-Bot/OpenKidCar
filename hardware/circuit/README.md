@@ -1,0 +1,61 @@
+# 传感器保护板 v0.1（OpenKidCar Sensor Protection Board）
+
+> KiCad 工程在 [`hardware/pcb/OpenKidCar_SensorProtection/`](../pcb/OpenKidCar_SensorProtection/)。
+> 本目录放原理图 PDF/SVG 与分组 BOM；PCB 制造文件在工程的 `manufacturing/` 下。
+
+## 1. 作用
+
+把 A0–A5 六路模拟输入做成一个可插拔的保护模块，放在电控托盘里，用排线接 Mega 2560：
+
+- A0 油门、A1 刹车、A2 坐垫、A4 NTC、A5 电流：每路 **1k 串联 + 100nF 对地 + 5.1V 稳压管钳位**
+- A3 电池电压：**30k/4.7k 分压 + 1k 串联 + 100nF + 5.1V 钳位**（24V 只进 J2，不进 Mega）
+- J1 把 5V/GND 透传给传感器（仅小电流传感器）；A3 的 24V 走独立 2P 接口 J2
+- 不承担电机大电流、不替代 BMS、不承担 5V/10A 电源分配
+
+## 2. 原理图与网表
+
+- 原理图 PDF：[`OpenKidCar_SensorProtection_schematic.pdf`](OpenKidCar_SensorProtection_schematic.pdf)
+- 原理图 SVG：[`svg/OpenKidCar_SensorProtection.svg`](svg/OpenKidCar_SensorProtection.svg)
+- 分组 BOM：[`OpenKidCar_SensorProtection_BOM.csv`](OpenKidCar_SensorProtection_BOM.csv)
+
+连接器定义：
+
+| 连接器 | 引脚 | 网络 | 说明 |
+|---|---|---|---|
+| J1（1×10，接传感器） | 1,2 | +5V | 传感器电源（低电流） |
+| | 3,4,10 | GND | |
+| | 5 | A0_IN | 油门传感器 |
+| | 6 | A1_IN | 刹车传感器 |
+| | 7 | A2_IN | 坐垫压力 |
+| | 8 | A4_IN | NTC 温度 |
+| | 9 | A5_IN | 电流传感器 |
+| J2（1×2，接 24V 采样） | 1 | BAT24_IN | **只接电池电压采样线** |
+| | 2 | GND | |
+| J3（1×12，接 Mega） | 1,2 | +5V | |
+| | 3,4,11,12 | GND | |
+| | 5 → A0 | A0_PROT | 接 Mega A0 |
+| | 6 → A1 | A1_PROT | 接 Mega A1 |
+| | 7 → A2 | A2_PROT | 接 Mega A2 |
+| | 8 → A3 | A3_PROT | 接 Mega A3 |
+| | 9 → A4 | A4_PROT | 接 Mega A4 |
+| | 10 → A5 | A5_PROT | 接 Mega A5 |
+
+## 3. 关键计算
+
+- RC 截止频率：`1/(2π·1k·100nF) ≈ 1.59kHz`，保留踏板/温度/电流低频信号，滤掉电机噪声。
+- A3 分压：24V → `24×4.7/(30+4.7) = 3.25V`；28V → 3.79V；5.1V 稳压管兜底。
+- 稳压管：5.1V/1W（DO-35 封装，如 1N4733A 或 BZX55C5V1）。
+- 电阻 1/4W 金属膜，电容 100nF/50V 陶瓷；全部通孔件。
+
+## 4. 验证
+
+- ERC：**0 错误**；23 条 `endpoint_off_grid` 警告来自标签直接锚在元件引脚上，不影响网表。
+- 网表：15 个网络、23 个电气元件 + 4 个 M3 安装孔，经 `kicad-cli` 导出核对。
+- PCB DRC：**0 违例**（详见 PCB README）。
+
+## 5. 边界与注意
+
+- J2 的 24V 只能接电池采样线（经 30k 限流，短路电流约 0.8mA），**绝不能接电机/电调大电流**。
+- J1 的 +5V 只给低功耗传感器；灯带/4G 等大负载必须从 5V/10A 分路单独供电。
+- 该板只做输入保护，不包含 UART 电平转换、输出驱动和电源分配；这些留在主线束/后续扩展板。
+- 上电前用万用表确认 J2 极性、5.1V 稳压管方向（K 接信号、A 接 GND）。
