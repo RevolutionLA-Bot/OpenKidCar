@@ -19,11 +19,19 @@ ws.onmessage = (e) => {
   let m;
   try { m = JSON.parse(e.data); } catch { return; }
   if (m.type === "state") render(m.data);
+  else if (m.type === "error") showNotice(m.text);
   else if (m.type === "audio") playAudio(m.data);
   else if (m.type === "video") $("remote-video").src = m.data;
   else if (m.type === "call") startVideoCall();
   else if (m.type === "hangup") stopVideoCall();
 };
+
+// 服务端明确拒绝的能力（如真实模式上下电）要显式告诉家长，不能静默失败
+function showNotice(text) {
+  const el = $("notice");
+  el.textContent = text || "操作被拒绝";
+  setTimeout(() => { if (el.textContent === text) el.textContent = ""; }, 6000);
+}
 
 function send(obj) {
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
@@ -64,8 +72,12 @@ function render(s) {
   seatEl.textContent = s.seat ? "运行" : "关闭";
   seatEl.className = s.seat ? "safe" : "dim";
   const seatBtn = $("btn-seat");
-  seatBtn.textContent = s.seat ? "⚡ 下电" : "⚡ 上电";
-  seatBtn.classList.toggle("on", !!s.seat);
+  // 能力边界：真实模式继电器未接入 → 置灰并写明，避免"点了没反应/显示运行但没动作"
+  const seatOk = s.seat_supported !== false;
+  seatBtn.disabled = !seatOk;
+  seatBtn.title = seatOk ? "" : "真实模式远程上下电未实现（继电器未接入）";
+  seatBtn.textContent = seatOk ? (s.seat ? "⚡ 下电" : "⚡ 上电") : "⚡ 上下电（未接入）";
+  seatBtn.classList.toggle("on", seatOk && !!s.seat);
   // 档位按钮高亮
   document.querySelectorAll(".gbtn").forEach((b) =>
     b.classList.toggle("active", parseInt(b.dataset.g) === s.gear));

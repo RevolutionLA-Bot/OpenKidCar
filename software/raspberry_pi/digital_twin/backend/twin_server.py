@@ -36,9 +36,9 @@ import aiohttp
 from aiohttp import web
 
 from car_brain.brain import Brain
+from car_brain.cerebellum_sim import CerebellumSim, Pipe
+from car_brain.real_cerebellum import RealCerebellum
 from car_brain.serial_link import SerialLink
-from car_brain.simulator import CerebellumSim, Pipe
-from car_brain.status import parse_stat
 from car_brain.protocol import commands as C
 FRONTEND = os.path.normpath(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend")
@@ -138,88 +138,6 @@ def _as_int(value, allowed):
     return v if v in allowed else None
 
 
-class RealCerebellum:
-    """真实小脑适配器：命令发给 Arduino，从大脑收到的 STAT 解析状态。
-
-    接口对齐 CerebellumSim（set_throttle/press_button/...），让上层代码不变。
-    真实模式下，大脑（Brain）直接连着 Arduino 串口，所有命令和状态都走同一条链路。
-
-    ⚠️ 真实车辆：油门/刹车是小孩踩物理踏板 → Arduino 直读 A0/A1 → 本地驱动电机，
-    不经过大脑（协议里没有 THROTTLE/STEER 命令）。网页的油门/刹车只是仿真，真实模式下
-    set_throttle/set_brake 不发命令，状态从 STAT 上报读取。
-    """
-
-    def __init__(self, brain):
-        self.brain = brain
-        self.speed = 0.0
-        self.throttle = 0
-        self.brake = 0
-        self.gear = 2
-        self.light = False
-        self.strip = False
-        self.turn = " "
-        self.horn = False
-        self.ebrk = False
-        self.motor = 0
-        self.brake_light = 0
-        self.voltage = 24.6
-        self.current = 0.0
-        self.temp = 32
-        self.steer = 0.0
-        self.fault = 0      # 保护故障位：1=低压 2=过流 4=过温
-        self.seat = False   # 上下电状态（真实模式暂由继电器控制，占位防崩溃）
-
-    # ---------- 命令（发给 Arduino，决策类） ----------
-    def press_button(self, name):
-        # 真实模式下按钮是物理输入，BTN 是上行命令，不能下发给 Arduino。
-        # 小车端 UI 的急刹按钮走大脑远程急刹；其余按钮仅供仿真界面使用。
-        if name == C.EBRK_BTN:
-            self.brain.remote_ebrake()
-        # 其余按钮在真实模式下由物理按钮直接产生事件，UI 仅作展示
-
-    def set_throttle(self, v):
-        # 真实模式：油门来自物理踏板，不发送（只记录网页值供展示）
-        self.throttle = max(0, min(100, int(v)))
-
-    def set_brake(self, v):
-        # 真实模式：刹车来自物理踏板，不发送
-        self.brake = max(0, min(100, int(v)))
-
-    def set_steer(self, v):
-        # 方向盘归一化 -1..1 → 舵机角度 0-180（90=直行）
-        # 左打满(v=-1)→左转(小角度)，右打满(v=1)→右转(大角度)
-        self.steer = max(-1.0, min(1.0, float(v)))
-        angle = 90 + round(self.steer * 90)
-        self.brain.set_steer(angle)
-
-    def set_horn(self, on):
-        self.horn = bool(on)
-        self.brain.set_horn(on)
-
-    def set_seat(self, on):
-        """上下电（真实模式占位）：暂只记录状态，防崩溃。真车上下电由继电器/电源管理。"""
-        self.seat = bool(on)
-
-    def tick(self):
-        """真实模式下无需 tick（Arduino 自己跑循环上报状态）。"""
-        pass
-
-    # ---------- 状态解析（从大脑收到的 STAT 帧） ----------
-    def on_status(self, params):
-        """解析 STAT:速度,油门,档位,电压,温度,电流[,刹车[,故障位]]"""
-        values = parse_stat(params)
-        if values is None:
-            return
-        self.speed = values["speed"]
-        self.throttle = values["throttle"]
-        self.gear = values["gear"]
-        self.voltage = values["voltage"]
-        self.temp = values["temp"]
-        self.current = values["current"]
-        self.brake = values["brake"]
-        self.fault = values["fault"]
-
-
 class TwinCore:
     """大脑 + 小脑核心：双端共享的同一辆车。"""
 
@@ -279,7 +197,6 @@ class TwinCore:
         if event in msgs:
             self.log(msgs[event])
         if event == "seat":
-            self.ceb.seat = bool(data)
             self.log(f"就座 -> {'ON' if data else 'OFF'}")
         if event == "offline":
             self.log("⚠️ 小脑离线，已进入安全停车")
@@ -355,7 +272,12 @@ class TwinCore:
         elif t == "seat":
             # 家长远程上下电（F-PWR-01/02 模拟）
             on = bool(msg.get("value"))
-            self.ceb.set_seat(on)
+            try:
+                self.ceb.set_seat(on)
+            except NotImplementedError as e:
+                # 真实模式继电器未接入：显式拒绝，不让 UI 显示"运行"而实际无动作
+                self.log(f"⚠️ 远程上下电不可用：{e}")
+                return {"type": "error", "text": str(e)}
             self.log(f"📱 家长{'上电' if on else '下电'}")
 
     # ---------- 语音识别（vosk，可选） ----------
@@ -420,12 +342,12 @@ class TwinCore:
         # 真实模式下 Arduino 自己跑循环上报，无需 tick
         if isinstance(self.ceb, CerebellumSim):
             self.ceb.tick()
-        self._update_gps()
-        self._emit_state()
+        state = self._state()
+        self._update_gps(state["speed"])
+        self._emit_state(state)
 
-    def _update_gps(self):
+    def _update_gps(self, speed):
         """模拟 GPS：速度越大移动越快，行驶中缓慢右转形成轨迹。倒车（负速度）反向移动。"""
-        speed = self.ceb.speed
         dt = 0.02
         dist = speed * dt  # 米（负=倒车）
         if abs(speed) > 0.1:
@@ -448,35 +370,20 @@ class TwinCore:
             if len(self.gps_history) > self.gps_history_limit:
                 self.gps_history.pop(0)
 
-    def _battery_pct(self):
+    def _battery_pct(self, voltage):
         # 24.6V 满电 -> 100%，22.2V 空电 -> 0%
-        v = self.ceb.voltage
-        pct = (v - 22.2) / (24.6 - 22.2) * 100.0
+        pct = (voltage - 22.2) / (24.6 - 22.2) * 100.0
         return max(0.0, min(100.0, pct))
 
     def _state(self):
-        c = self.ceb
+        # 单一事实源：适配器快照。真实模式 = STAT 解析结果 + 大脑命令态，
+        # 不再直接读适配器字段（历史上两个适配器各缺字段，状态流一启动就崩）。
+        snap = self.ceb.snapshot()
         return {
             "mode": self.mode,   # "sim" 仿真 / "real" 真实硬件
             "online": self.brain.cerebellum_online,
-            "speed": c.speed,
-            "throttle": c.throttle,
-            "brake": c.brake,
-            "fault": c.fault,
-            "gear": c.gear,
-            "steer": c.steer,
-            "light": c.light,
-            "mute": c.mute,
-            "strip": c.strip,
-            "turn": c.turn,
-            "horn": c.horn,
-            "ebrk": c.ebrk,
-            "motor": c.motor,
-            "brake_light": c.brake_light,
-            "voltage": c.voltage,
-            "current": c.current,
-            "temp": c.temp,
-            "battery_pct": self._battery_pct(),
+            **snap,
+            "battery_pct": self._battery_pct(snap["voltage"]),
             "gps": {
                 "lat": self.gps_lat,
                 "lng": self.gps_lng,
@@ -486,13 +393,13 @@ class TwinCore:
                 # 前端拿它判断「有没有新点」，历史由前端按收到的点自行累积（见 parent/app.js）。
                 "history_len": len(self.gps_history),
             },
-            "seat": getattr(self.ceb, "seat", False),      # 坐垫/上下电状态
+            # 能力边界：真实模式远程上下电未实现（继电器未接入），前端据此置灰按钮
+            "seat_supported": self.ceb.seat_supported,
         }
 
-    def _emit_state(self):
+    def _emit_state(self, state):
         # 状态是快照：队列满时丢最旧的帧，永远比积压正确。
         # 原来 outbox 无上限，一个慢客户端就能让队列无界增长、延迟越积越大。
-        state = self._state()
         try:
             self.outbox.put_nowait(("state", state))
         except queue.Full:
@@ -632,7 +539,9 @@ async def _ws_loop(ws, clients, command_handler, relay_to_peer):
                         print(f"[媒体] {data['from']} -> {t}", flush=True)
                     await relay_to_peer(data)
                 else:
-                    command_handler(data)
+                    reply = command_handler(data)
+                    if reply:
+                        await ws.send_str(json.dumps(reply))
             elif msg.type == web.WSMsgType.ERROR:
                 break
     finally:

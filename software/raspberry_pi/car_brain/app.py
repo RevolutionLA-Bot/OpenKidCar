@@ -24,7 +24,9 @@ try:
 
     class SerialPort:
         def __init__(self, port, baud):
-            self.ser = pyserial.Serial(port, baud, timeout=0.5)
+            # serial_for_url：COM3 / /dev/ttyACM0 照常走串口；
+            # socket://host:port 走 TCP 虚拟串口（软件在环联调用，无需真板）。
+            self.ser = pyserial.serial_for_url(port, baud, timeout=0.5)
 
         def read(self, size):
             return self.ser.read(size)

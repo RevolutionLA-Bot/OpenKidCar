@@ -122,6 +122,9 @@ body::before {
   transition: all 0.15s;
 }
 .seat-btn.on { background: linear-gradient(180deg, var(--green), #059669); color: #fff; box-shadow: 0 0 20px rgba(52,211,153,0.6); }
+/* 能力边界：真实模式上下电未实现时置灰，不能让人以为点得动 */
+.seat-btn:disabled { border-color: var(--line); background: var(--panel-2); color: var(--dim); cursor: not-allowed; box-shadow: none; }
+.notice { font-size: 10px; color: var(--red); text-align: center; min-height: 12px; flex: 0 0 auto; }
 
 /* ============ GPS 卡 ============ */
 .gps { padding: 8px; }
