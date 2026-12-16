@@ -8,6 +8,7 @@ import unittest
 from car_brain.protocol import decode, encode
 from car_brain.protocol.crc8 import crc8
 from car_brain.serial_link import SerialLink
+from car_brain.status import parse_stat
 
 
 class TestCRC8(unittest.TestCase):
@@ -52,6 +53,21 @@ class TestFrame(unittest.TestCase):
     def test_decode_strip_crlf(self):
         # 兼容 \r\n 结尾
         self.assertEqual(decode(b"#PING;CK:1F\r\n"), ("PING", ""))
+
+
+class TestStatusParse(unittest.TestCase):
+    def test_v04_without_fault(self):
+        v = parse_stat("12,55,3,24.6,32,3.2,8")
+        self.assertEqual(8, v["brake"])
+        self.assertEqual(0, v["fault"])
+
+    def test_v05_with_fault(self):
+        v = parse_stat("12,55,3,24.6,32,3.2,8,5")
+        self.assertEqual(5, v["fault"])
+
+    def test_bad_frame_returns_none(self):
+        self.assertIsNone(parse_stat("12,55"))
+        self.assertIsNone(parse_stat("x,55,3,24.6,32,3.2"))
 
 
 class TestSerialLink(unittest.TestCase):

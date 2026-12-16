@@ -38,6 +38,7 @@ from aiohttp import web
 from car_brain.brain import Brain
 from car_brain.serial_link import SerialLink
 from car_brain.simulator import CerebellumSim, Pipe
+from car_brain.status import parse_stat
 from car_brain.protocol import commands as C
 FRONTEND = os.path.normpath(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend")
@@ -205,22 +206,18 @@ class RealCerebellum:
 
     # ---------- 状态解析（从大脑收到的 STAT 帧） ----------
     def on_status(self, params):
-        """解析 STAT:速度,油门,档位,电压,温度,电流[,刹车]"""
-        try:
-            parts = params.split(",")
-            if len(parts) >= 6:
-                self.speed = float(parts[0])
-                self.throttle = int(float(parts[1]))
-                self.gear = int(float(parts[2]))
-                self.voltage = float(parts[3])
-                self.temp = float(parts[4])
-                self.current = float(parts[5])
-            if len(parts) >= 7:
-                self.brake = int(float(parts[6]))
-            if len(parts) >= 8:
-                self.fault = int(float(parts[7]))
-        except (ValueError, IndexError):
-            pass
+        """解析 STAT:速度,油门,档位,电压,温度,电流[,刹车[,故障位]]"""
+        values = parse_stat(params)
+        if values is None:
+            return
+        self.speed = values["speed"]
+        self.throttle = values["throttle"]
+        self.gear = values["gear"]
+        self.voltage = values["voltage"]
+        self.temp = values["temp"]
+        self.current = values["current"]
+        self.brake = values["brake"]
+        self.fault = values["fault"]
 
 
 class TwinCore:
