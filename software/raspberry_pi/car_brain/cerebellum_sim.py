@@ -70,7 +70,11 @@ class CerebellumSim:
         self.current = 0.0
         self.steer = 0.0          # 转向 -1..1（方向盘传感）
         self.seat = False         # 坐垫检测：坐下 True（上电），离座 False
-        self.fault = 0            # 保护故障位：1=低压 2=过流 4=过温（可注入，见 inject_fault）
+        self.fault = 0            # 保护故障位：1=低压 2=过流 4=过温 8=传感器 16=轮速
+        # ---- 以下是仿真专用注入量，不属于双端状态契约（用方法/属性访问）----
+        self._slope = 0.0         # 下坡坡度：>0 时重力把车推过档位上限，复现"下坡超速断油"
+        self._drop_pings = False  # 模拟小脑失联：不再回 PONG
+        self._overspeed_cuts = 0  # 累计"超速断油"次数（验证用）
         self._battery = 100.0     # 电池 SOC（0-100%），由小脑 ADC 侧模拟
         self._ready = False
 
@@ -106,7 +110,32 @@ class CerebellumSim:
     def set_horn(self, on):
         self.horn = bool(on)
 
+    # ---------- 故障注入（验证用，issue #23.1）----------
+    def inject_fault(self, bits: int):
+        """注入保护故障位（1=低压 2=过流 4=过温 8=传感器 16=轮速）。"""
+        self.fault = int(bits) & 0x1F
+
+    def clear_faults(self):
+        self.fault = 0
+
+    def set_slope(self, slope: float):
+        """设置下坡坡度（>0 时车速会被重力推过档位上限）。"""
+        self._slope = float(slope)
+
+    def set_link_down(self, down: bool):
+        """模拟小脑失联：不再回 PONG、也不再发 STAT，大脑会判定离线并进入安全停车。"""
+        self._drop_pings = bool(down)
+
+    @property
+    def overspeed_cuts(self) -> int:
+        """累计"超速断油"次数（验证用）。"""
+        return self._overspeed_cuts
+
     def tick(self):
+        if self._drop_pings:
+            # 链路断开：只把管道里的大脑命令读掉（模拟"没人在听"），什么都不回
+            self.link.receive()
+            return
         if not self._ready:
             self.link.send(C.READY, "V0.5")
             self._ready = True
@@ -120,7 +149,8 @@ class CerebellumSim:
     def _handle(self, frame):
         cmd, params = frame
         if cmd == C.PING:
-            self.link.send(C.PONG)
+            if not self._drop_pings:     # 模拟失联：不回 PONG
+                self.link.send(C.PONG)
         elif cmd == C.LIGHT:
             self.light = (params == "ON")
             self._ack()
@@ -174,8 +204,17 @@ class CerebellumSim:
                 self.speed = min(0, self.speed + decel)      # 倒车：刹到 0（从负回升）
         else:
             target = target_dir * self.throttle * max_spd / 100   # 负目标=倒车
+            # 下坡：重力把车推过目标速度（复现"下坡超速"，闭环必须断油）
+            if self._slope > 0:
+                # 下坡：重力持续把车往更快推（不等到达目标速度才生效），
+                # 用来复现"下坡超速 → 轮速闭环断油"
+                target = max(target, self.speed + self._slope * 5.0)
             self.speed += (target - self.speed) * 0.12   # 平滑逼近目标速度
-        self.motor = 0 if (self.ebrk or self.brake > 10) else self.throttle
+        # 轮速闭环（与固件 compute_motor_pwm 同口径）：超过档位上限就断油
+        over = abs(self.speed) > max_spd + 0.01
+        if over and not (self.ebrk or self.brake > 10):
+            self._overspeed_cuts += 1
+        self.motor = 0 if (self.ebrk or self.brake > 10 or over) else self.throttle
         self.brake_light = 255 if (self.ebrk or self.brake > 10) else 0
         self.current = self.motor * 0.05
         # 电池消耗：基础自耗 + 负载（油门）消耗；电压 = SOC 换算（ADC 上报）

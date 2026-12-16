@@ -37,7 +37,6 @@ fp-info-cache
 software/raspberry_pi/digital_twin/frontend/_legacy/
 software/raspberry_pi/digital_twin/frontend/kid/vendor/
 software/raspberry_pi/digital_twin/frontend/parent/vendor/
-software/raspberry_pi/digital_twin/backend/serve.py
 
 # 第三方小智客户端 py-xiaozhi（另行部署，不入库）
 software/raspberry_pi/py-xiaozhi/
@@ -52,3 +51,4 @@ skills-lock.json
 
 # KiCad 本地状态
 *.kicad_prl
+*.lck

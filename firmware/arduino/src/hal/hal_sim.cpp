@@ -45,14 +45,14 @@ bool hal_watchdog_enabled(void) { return g_wdt_enabled; }
 unsigned long hal_watchdog_resets(void) { return g_wdt_resets; }
 
 unsigned long hal_millis(void) {
-  // 用时钟计数模拟时间流逝（以 100 倍速走，演示更直观）
+  // 1:1 真实时间（issue #23.1：100 倍速会让"3 秒心跳超时"变成 30ms，验证结论失真）
   static unsigned long fake_ms = 0;
   static std::chrono::steady_clock::time_point last =
       std::chrono::steady_clock::now();
   auto now = std::chrono::steady_clock::now();
   unsigned long real = (unsigned long)std::chrono::duration_cast<
       std::chrono::milliseconds>(now - last).count();
-  fake_ms += real * 100;  // 100 倍速
+  fake_ms += real;
   last = now;
   return fake_ms;
 }

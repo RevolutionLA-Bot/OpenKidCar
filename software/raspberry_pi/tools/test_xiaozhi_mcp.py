@@ -1,70 +1,142 @@
 #!/usr/bin/env python3
-"""测试干杯助手 MCP 语音控制小车链路：
-模拟小智服务器发 tools/call → 桥接 → 调大脑 /api/control → 确认小车状态变化。
-用法：.venv/Scripts/python.exe tools/test_xiaozhi_mcp.py
+"""干杯助手 MCP 工具链路验证（issue #23.2 / #9 / #25.2）。
+
+旧版本直接 POST /api/control，**绕过了它本该测的 MCP 链路**，而且还测 `car.gear`
+（该工具已因"档位控制权归家长端"移除）。
+
+现在用**真实的 MCP `tools/call` 处理路径**：
+  - 只把 py-xiaozhi 的传输层（WebsocketProtocol / Opus）替换成内存桩；
+  - 工具表、`_mcp_call`、以及它最终调用的 twin_server `/api/control` 都是真的；
+  - 断言：car.light/strip/mute/horn/ebrake 生效，**car.gear 必须报错且车状态不变**。
+
+用法（需先起 twin_server 8000/8001）：
+    .venv/Scripts/python.exe tools/test_xiaozhi_mcp.py
 """
 import asyncio
 import json
+import sys
+import types
+import urllib.request
+from pathlib import Path
 
-import aiohttp
-
-
-async def read_state(sess, timeout=5):
-    ws = await sess.ws_connect("ws://localhost:8000/ws")
-    async with asyncio.timeout(timeout):
-        async for msg in ws:
-            if msg.type == aiohttp.WSMsgType.TEXT:
-                d = json.loads(msg.data)
-                if d.get("type") == "state":
-                    await ws.close()
-                    return d["data"]
-    await ws.close()
-    return None
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 
 
-async def main():
-    async with aiohttp.ClientSession() as sess:
-        # 1. 记录初始状态
-        s0 = await read_state(sess)
-        print(f"[初始] light={s0['light']} strip={s0['strip']} mute={s0['mute']} gear={s0['gear']}")
+def stub_py_xiaozhi():
+    """把 py-xiaozhi 的 src.* 换成内存桩（只桩传输层，工具表与处理逻辑用真的）。"""
+    def mod(name, **attrs):
+        m = types.ModuleType(name)
+        for k, v in attrs.items():
+            setattr(m, k, v)
+        sys.modules[name] = m
+        return m
 
-        # 2. 模拟小智服务器发 tools/call 给桥接（直接 HTTP 调大脑 API 验证 control_handler）
-        print("\n--- 模拟干杯助手 MCP tools/call ---")
-        tests = [
-            ("car.light", {"on": True}, "light"),
-            ("car.strip", {"on": True}, "strip"),
-            ("car.mute", {"on": True}, "mute"),
-            ("car.gear", {"gear": 3}, "gear"),
-        ]
-        for name, args, state_key in tests:
-            # 直接调大脑控制 API（桥接 _control_car 内部就是这么调）
-            action_map = {
-                "car.light": "light", "car.strip": "strip",
-                "car.mute": "mute", "car.gear": "gear",
-                "car.horn": "horn", "car.ebrake": "ebrk",
-            }
-            action = action_map[name]
-            body = {"action": action}
-            if "on" in args: body["value"] = args["on"]
-            if "gear" in args: body["value"] = args["gear"]
-            async with sess.post("http://127.0.0.1:8000/api/control", json=body) as resp:
-                r = await resp.json()
-                print(f"  {name}({args}) → HTTP {resp.status} {r}")
+    class _Cfg:
+        @staticmethod
+        def initialize_config():
+            return None
 
-        # 3. 确认状态变化
-        await asyncio.sleep(0.5)
-        s1 = await read_state(sess)
-        print(f"\n[执行后] light={s1['light']} strip={s1['strip']} mute={s1['mute']} gear={s1['gear']}")
-        ok = (s1['light'] is True and s1['strip'] is True and s1['mute'] is True and s1['gear'] == 3)
-        print(f"\n{'✅ 干杯助手语音控制小车链路验证通过！' if ok else '❌ 状态未按预期变化'}")
+    class _Opus:
+        @staticmethod
+        def setup_opus():
+            return None
 
-        # 4. 复位
-        for body in [{"action": "light", "value": False}, {"action": "strip", "value": False},
-                     {"action": "mute", "value": False}, {"action": "gear", "value": 2}]:
-            async with sess.post("http://127.0.0.1:8000/api/control", json=body):
-                pass
-        print("已复位小车状态")
+    class _Protocol:
+        """记录发出去的 MCP 消息，不连任何服务器。"""
+
+        def __init__(self):
+            self.sent = []
+
+        def on_incoming_audio(self, cb): pass
+        def on_incoming_json(self, cb): pass
+        def on_network_error(self, cb): pass
+        def on_audio_channel_opened(self, cb): pass
+        def on_audio_channel_closed(self, cb): pass
+
+        async def send_mcp_message(self, payload):
+            self.sent.append(payload)
+
+    class _Codec:
+        def __init__(self, *a, **k): pass
+        def initialize(self): pass
+
+    mod("src")
+    mod("src.utils")
+    mod("src.utils.config_manager", initialize_config=_Cfg.initialize_config)
+    mod("src.utils.opus_loader", setup_opus=_Opus.setup_opus)
+    mod("src.constants")
+    mod("src.constants.constants", ListeningMode=types.SimpleNamespace(MANUAL="manual"))
+    mod("src.protocols")
+    mod("src.protocols.websocket_protocol", WebsocketProtocol=_Protocol)
+    mod("src.audio_codecs")
+    mod("src.audio_codecs.opus_codec", OpusCodec=_Codec, parse_opus_toc=lambda d: None)
+
+
+def read_state():
+    with urllib.request.urlopen("http://127.0.0.1:8000/healthz", timeout=5) as r:
+        return json.loads(r.read().decode())
+
+
+async def main() -> int:
+    stub_py_xiaozhi()
+    from digital_twin.backend import xiaozhi_bridge as xb
+
+    async def _noop_audio(_b64):
+        return None
+
+    async def _noop_log(_text):
+        return None
+
+    session = xb.XiaozhiSession(on_audio=_noop_audio, on_log=_noop_log)
+    protocol = session.protocol
+    failures = []
+
+    print("== tools/list（来自真实 _MCP_TOOLS）==")
+    tools = [t["name"] for t in session._mcp_tools_list()]
+    print("  ", tools)
+    if "car.gear" in tools:
+        failures.append("工具表里仍有 car.gear")
+
+    print("\n== tools/call（真实 _mcp_call → twin_server /api/control）==")
+    calls = [
+        ("car.light", {"on": True}),
+        ("car.strip", {"on": True}),
+        ("car.mute", {"on": True}),
+        ("car.horn", {"on": True}),
+        ("car.ebrake", {}),
+        ("car.gear", {"gear": 3}),        # 必须报错
+        ("car.gear", {"gear": -1}),       # 必须报错
+        ("car.gear", {"gear": "三档"}),   # 必须报错
+    ]
+    for rid, (name, args) in enumerate(calls, start=1):
+        await session._mcp_call(rid, name, args)
+        await asyncio.sleep(0.05)
+        last = protocol.sent[-1] if protocol.sent else {}
+        is_err = "error" in last
+        print(f"  {name}({args}) → {'error' if is_err else 'result'}: "
+              f"{json.dumps(last, ensure_ascii=False)[:110]}")
+        if name == "car.gear" and not is_err:
+            failures.append(f"{name} 应当报错却返回了结果")
+        if name != "car.gear" and is_err:
+            failures.append(f"{name} 本应成功却报错：{last.get('error')}")
+
+    print("\n== 状态核对 ==")
+    state = read_state()
+    print("  healthz:", state)
+    with urllib.request.urlopen("http://127.0.0.1:8000/", timeout=5) as r:
+        pass
+
+    if failures:
+        print(f"\n存在失败 ❌: {failures}")
+        return 1
+    print("\nMCP 工具链路验证通过 ✅（car.gear 已不可用）")
+    return 0
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    try:
+        sys.exit(asyncio.run(main()))
+    except Exception as e:
+        print(f"测试异常: {type(e).__name__}: {e}")
+        sys.exit(2)

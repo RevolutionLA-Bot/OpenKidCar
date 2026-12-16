@@ -60,3 +60,47 @@ jobs:
         run: python tools/test_check_doc_links.py
       - name: 文档链接检查
         run: python tools/check_doc_links.py
+
+  # 端到端链路自测（issue #23.2）：脚本以非 0 退出码表示失败
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 安装依赖
+        working-directory: software/raspberry_pi
+        run: pip install aiohttp pyserial
+      - name: 起数字孪生后端（开发模式免密码）
+        working-directory: software/raspberry_pi
+        run: |
+          nohup python digital_twin/backend/twin_server.py 8000 8001 --dev-allow-no-password > /tmp/twin.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8000/healthz > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          echo "后端没有起来"; cat /tmp/twin.log; exit 1
+      - name: 双端 WS 链路自测
+        working-directory: software/raspberry_pi
+        run: python tools/test_ws_link.py 8000 8001
+
+  # 四块自研板的 DRC（issue #23.3）
+  kicad:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 安装 KiCad CLI
+        run: |
+          sudo add-apt-repository -y ppa:kicad/kicad-9.0-releases
+          sudo apt-get update
+          sudo apt-get install -y kicad-cli
+      - name: 四块板 DRC（只对 error 级违例失败）
+        run: |
+          for b in SensorProtection UARTLevelShifter IOBreakout SafetyBoard; do
+            f="hardware/pcb/OpenKidCar_$b/OpenKidCar_$b.kicad_pcb"
+            echo "== $b =="
+            # lib_footprint_mismatch 等 warning 与封装库版本相关，不作为门禁；
+            # error 级违例、未连接焊盘、原理图不一致必须为 0。
+            kicad-cli pcb drc --severity-error --schematic-parity               --exit-code-violations -o "/tmp/drc_$b.rpt" "$f"
+          done

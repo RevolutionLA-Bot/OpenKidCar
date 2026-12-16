@@ -3,6 +3,7 @@
 用法：.venv/Scripts/python.exe tools/test_parent_features.py
 """
 import asyncio
+import sys
 import json
 
 import aiohttp
@@ -20,7 +21,10 @@ async def get_state(ws, want=None, timeout=5):
     return None
 
 
-async def main():
+FAILURES = []
+
+
+async def main() -> int:
     async with aiohttp.ClientSession() as sess:
         pws = await sess.ws_connect("ws://localhost:8001/ws")
         kws = await sess.ws_connect("ws://localhost:8000/ws")
@@ -31,17 +35,23 @@ async def main():
         # 1. 家长设档位 → 3
         await pws.send_str(json.dumps({"type": "gear", "value": 3}))
         s = await get_state(pws, lambda s: s["gear"] == 3)
-        print(f"[1] 家长设档位→ gear={s['gear']} {'✅' if s and s['gear']==3 else '❌'}")
+        ok1 = bool(s) and s["gear"] == 3
+        print(f"[1] 家长设档位→ gear={s['gear'] if s else None} {'✅' if ok1 else '❌'}")
+        FAILURES.extend([] if ok1 else ["家长设档位"])
 
         # 2. 上电 → True
         await pws.send_str(json.dumps({"type": "seat", "value": True}))
         s = await get_state(pws, lambda s: s["seat"] is True)
-        print(f"[2] 上电→ seat={s['seat']} {'✅' if s and s['seat'] else '❌'}")
+        ok2 = bool(s) and s["seat"] is True
+        print(f"[2] 上电→ seat={s['seat'] if s else None} {'✅' if ok2 else '❌'}")
+        FAILURES.extend([] if ok2 else ["上电"])
 
         # 3. 下电 → False
         await pws.send_str(json.dumps({"type": "seat", "value": False}))
         s = await get_state(pws, lambda s: s["seat"] is False)
-        print(f"[3] 下电→ seat={s['seat']} {'✅' if s and not s['seat'] else '❌'}")
+        ok3 = bool(s) and s["seat"] is False
+        print(f"[3] 下电→ seat={s['seat'] if s else None} {'✅' if ok3 else '❌'}")
+        FAILURES.extend([] if ok3 else ["下电"])
 
         # 4. 小车跑起来生成轨迹
         await kws.send_str(json.dumps({"type": "throttle", "value": 80}))
@@ -50,13 +60,25 @@ async def main():
         await asyncio.sleep(0.3)
         s = await get_state(pws, lambda s: s["gps"]["history_len"] > 0)
         n = s["gps"]["history_len"] if s else 0
-        print(f"[4] 轨迹历史点数={n} {'✅' if n > 0 else '❌'}")
+        ok4 = n > 0
+        print(f"[4] 轨迹历史点数={n} {'✅' if ok4 else '❌'}")
+        FAILURES.extend([] if ok4 else ["轨迹历史"])
         if s and n:
             print(f"    最新点: lat={s['gps']['lat']} lng={s['gps']['lng']}")
 
         await kws.close()
         await pws.close()
 
+    if FAILURES:
+        print(f"\n存在失败 ❌: {FAILURES}")
+        return 1
+    print("\n家长端功能验证完成 ✅")
+    return 0
+
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    try:
+        sys.exit(asyncio.run(main()))
+    except Exception as e:
+        print(f"测试异常: {type(e).__name__}: {e}")
+        sys.exit(2)
