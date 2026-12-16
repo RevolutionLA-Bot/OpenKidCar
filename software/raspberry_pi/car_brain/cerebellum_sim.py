@@ -39,8 +39,9 @@ class Pipe:
 
 
 # ============ 小脑引擎 ============
-GEAR_SPEED_MAX = {1: 10, 2: 15, 3: 20, 4: 25}
-R_SPEED_MAX = 6   # R 档倒车速度上限（km/h），慢速安全
+# GB 6675.2-2025（2026-11-01 实施）：3–6 岁档上限 12 km/h
+GEAR_SPEED_MAX = {1: 4, 2: 6, 3: 9, 4: 12}
+R_SPEED_MAX = 3   # R 档倒车速度上限（km/h），慢速安全
 
 
 class CerebellumSim:

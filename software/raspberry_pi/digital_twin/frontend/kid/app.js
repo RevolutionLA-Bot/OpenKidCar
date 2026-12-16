@@ -115,7 +115,7 @@ function updateEngine(throttle, speed, muted, online, ebrk, brake) {
   // 油门 0 或急刹 → 完全无声；油门越大声音越大
   const vol = (stopping || throttle <= 0) ? 0 : (throttle / 100) * 0.4;
   // 速度越大音调越高（真实录音变速）
-  const rate = stopping ? 0.5 : 0.6 + (throttle / 100) * 0.3 + (speed / 25) * 0.6;
+  const rate = stopping ? 0.5 : 0.6 + (throttle / 100) * 0.3 + (speed / 12) * 0.6;
   const target = (muted || !online) ? 0 : vol;
   if (engineAudio) {
     engineAudio.volume = target;
@@ -142,8 +142,8 @@ const lamps = {
 };
 
 function render(s) {
-  const gearMax = { 1: 10, 2: 15, 3: 20, 4: 25 };
-  const max = s.gear === -1 ? 6 : (gearMax[s.gear] || 15);   // R=6km/h
+  const gearMax = { 1: 4, 2: 6, 3: 9, 4: 12 };
+  const max = s.gear === -1 ? 3 : (gearMax[s.gear] || 6);   // R=3km/h
   updateSpeed(s.speed, max);
   updateEngine(s.throttle, s.speed, s.mute, s.online, s.ebrk, s.brake);
 

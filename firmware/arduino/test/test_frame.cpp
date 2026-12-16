@@ -498,18 +498,21 @@ void test_seat_threshold(void) {
 
 // ---- 档位限速与倒车方向 ----
 void test_motor_gear_limit(void) {
-  TEST_ASSERT_EQUAL_INT(40, test_compute_motor_pwm(100, 0, 1, 0, false, false, false));
+  // 档位表 4/6/9/12 km/h（GB 6675.2-2025 的 3–6 岁档上限 12），100% 油门按比例给 PWM
+  TEST_ASSERT_EQUAL_INT(33, test_compute_motor_pwm(100, 0, 1, 0, false, false, false));
+  TEST_ASSERT_EQUAL_INT(50, test_compute_motor_pwm(100, 0, 2, 0, false, false, false));
+  TEST_ASSERT_EQUAL_INT(75, test_compute_motor_pwm(100, 0, 3, 0, false, false, false));
   TEST_ASSERT_EQUAL_INT(100, test_compute_motor_pwm(100, 0, 4, 0, false, false, false));
-  TEST_ASSERT_EQUAL_INT(-24, test_compute_motor_pwm(100, 0, -1, 0, false, false, false));
+  TEST_ASSERT_EQUAL_INT(-25, test_compute_motor_pwm(100, 0, -1, 0, false, false, false));
   TEST_ASSERT_EQUAL_INT(0, test_compute_motor_pwm(100, 0, 5, 0, false, false, false));
 }
 
 // ---- 接近档位上限时按轮速裕量收油 ----
 void test_motor_wheel_derating(void) {
-  // 1 档上限 10km/h：9km/h 只剩 10% 裕量 → 40 * 0.2 = 8
-  TEST_ASSERT_EQUAL_INT(8, test_compute_motor_pwm(100, 0, 1, 9, false, false, false));
-  TEST_ASSERT_EQUAL_INT(0, test_compute_motor_pwm(100, 0, 1, 10, false, false, false));
-  TEST_ASSERT_EQUAL_INT(0, test_compute_motor_pwm(100, 0, 1, 12, false, false, false));
+  // 1 档上限 4km/h：3km/h 只剩 25% 裕量 → 33 * 0.5 = 16
+  TEST_ASSERT_EQUAL_INT(16, test_compute_motor_pwm(100, 0, 1, 3, false, false, false));
+  TEST_ASSERT_EQUAL_INT(0, test_compute_motor_pwm(100, 0, 1, 4, false, false, false));
+  TEST_ASSERT_EQUAL_INT(0, test_compute_motor_pwm(100, 0, 1, 6, false, false, false));
 }
 
 int main(void) {

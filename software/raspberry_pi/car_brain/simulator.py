@@ -348,7 +348,7 @@ class Simulator:
         glow(self.screen, (cx, cy), r, CYAN, 26 if self.ceb.speed == 0 else 70)
 
         a0, a1 = math.radians(-225), math.radians(45)
-        speed_frac = min(1.0, self.ceb.speed / 25.0)
+        speed_frac = min(1.0, self.ceb.speed / 12.0)
         pygame.draw.arc(self.screen, PANEL_LINE, rect.inflate(-14, -14), a0, a1, 8)
         if speed_frac > 0:
             c = GREEN if speed_frac < 0.5 else (CYAN if speed_frac < 0.85 else RED)

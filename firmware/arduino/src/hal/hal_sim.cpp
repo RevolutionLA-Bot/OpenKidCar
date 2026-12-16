@@ -120,8 +120,8 @@ static int g_speed_override = -1;   // 测试/调试用：>=0 时覆盖读数
 int hal_read_speed_kph(void) {
   if (g_speed_override >= 0) return g_speed_override;
   int thr = hal_analog_throttle();
-  // 模拟：满油门约 25km/h（4 档上限），linear 估算
-  return thr * 25 / 1023;
+  // 模拟：满油门约 12km/h（4 档上限），linear 估算
+  return thr * 12 / 1023;
 }
 
 void hal_set_speed_override(int kph) { g_speed_override = kph; }

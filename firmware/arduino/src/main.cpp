@@ -49,8 +49,12 @@ static bool failsafe_active(bool link_ok, unsigned long now_ms,
 }
 
 // 档位对应的速度上限（km/h）
-static const int GEAR_SPEED_MAX[] = {0, 10, 15, 20, 25};
-static const int R_SPEED_MAX = 6;  // R 档倒车速度上限（km/h），慢速安全
+// 2026-11-01 起实施的 GB 6675.2-2025 按年龄分级限速，3–6 岁档为 12 km/h；
+// 本车目标用户是 3–8 岁儿童，因此最高档对齐 12 km/h（见 docs/product_requirements.md）。
+static const int GEAR_SPEED_MAX[] = {0, 4, 6, 9, 12};
+static const int R_SPEED_MAX = 3;  // R 档倒车速度上限（km/h），慢速安全
+// 100% 油门 + 最高档 = 100% PWM（分母取最高档速度，换档位表时必须同步改）
+static const int PWM_FULL_SPEED_KPH = 12;
 // 换档前置：车辆必须静止（轮速 ≤ 0.5 km/h）。行进中挂 R 会让电调先急刹再反转
 static const int GEAR_CHANGE_MAX_SPEED_KPH = 0;   // 轮速读数是整数 km/h，0 即静止
 
@@ -315,7 +319,7 @@ static int compute_motor_pwm(int throttle_pct, int brake_pct, int gear,
   if (limit <= 0) return 0;
 
   // 档位基础限速（软件上限，油门 % × 档位上限比例）
-  int capped = throttle_pct * limit / 25;
+  int capped = throttle_pct * limit / PWM_FULL_SPEED_KPH;
   if (capped > 100) capped = 100;
 
   // 轮速闭环：用真实速度做二次限速（安全功能，防下坡/坡顶超速）
