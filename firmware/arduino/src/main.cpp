@@ -67,37 +67,51 @@ static const int BRAKE_PEDAL_DEADZONE_PCT = 5;
 static const int THROTTLE_ZERO_DEADZONE_PCT = 5;
 // 等油门回零锁存：急刹/失效安全期间置位，油门回零才放行（防"家长一解除，孩子脚还踩着就窜出去"）
 static bool g_await_zero_throttle = false;
+// 本地自锁急刹按钮当前是否按着（用于拒绝远程解除）
+static bool g_ebrk_btn_held = false;
 
 // 坐姿检测：A2 压力传感器，超过阈值并稳定 300ms 才上报，避免颠簸误触发
 static const int SEAT_ADC_THRESHOLD = 400;
 static const unsigned long SEAT_DEBOUNCE_MS = 300;
 static bool g_seat = false;
 static unsigned long g_seat_changed_ms = 0;
-static uint8_t g_faults = 0;   // 保护故障位图（低压/过流/过温）
+static uint8_t g_faults = 0;   // 保护故障位图（低压/过流/过温/传感器/轮速）
+static protection::ProtectionState g_prot;   // 确认/迟滞/锁存状态
+
+// 轮速失效诊断：油门 >20% 且连续 1 秒零脉冲 → 轮速传感器失效（限速闭环会静默失效）
+static const int WHEEL_FAULT_THROTTLE_PCT = 20;
+static const unsigned long WHEEL_FAULT_MS = 1000;
+static bool g_wheel_fault = false;
+static bool g_wheel_counting = false;
+static unsigned long g_wheel_zero_since_ms = 0;
 
 // 上行状态上报周期
 static const unsigned long STAT_INTERVAL_MS = 100;  // 10Hz
 
 // ================= 串口收发缓冲 =================
-static char g_line[FRAME_MAX_LEN];
+static char g_line[FRAME_MAX_LEN + 1];
 static size_t g_line_len = 0;
 
 // ================= 发送 =================
 static void send_frame(const char* cmd, const char* params) {
-  char buf[FRAME_MAX_LEN];
+  char buf[FRAME_MAX_LEN + 1];
   size_t n = frame_encode(cmd, params ? params : "", buf, sizeof(buf));
   if (n == 0) return;
   hal_serial_write(buf);
   hal_serial_flush();
 }
 
+static char g_last_ack[32] = "";   // 调试/测试：最近一条 ACK 的参数
+
 static void send_ack_ok(void) {
+  snprintf(g_last_ack, sizeof(g_last_ack), "OK");
   send_frame(cmd::ACK, "OK");
 }
 
 static void send_ack_err(const char* reason) {
   char buf[32];
   snprintf(buf, sizeof(buf), "ERR:%s", reason);
+  snprintf(g_last_ack, sizeof(g_last_ack), "%s", buf);
   send_frame(cmd::ACK, buf);
 }
 
@@ -143,6 +157,19 @@ static bool sensors_ok(void) {
          !cal::current_fault(hal_analog_current());
 }
 
+// 严格整数解析：整串必须是十进制整数（"2abc" / " 3" / "3.9" / "" 一律非法）
+static bool parse_int_strict(const char* s, int* out) {
+  if (!s || !*s) return false;
+  char c0 = s[0];
+  if (!(c0 == '-' || c0 == '+' || (c0 >= '0' && c0 <= '9'))) return false;
+  char* end = NULL;
+  long v = strtol(s, &end, 10);
+  if (end == s || *end != '\0') return false;
+  if (v < -1000 || v > 1000) return false;
+  *out = (int)v;
+  return true;
+}
+
 // ================= 上报状态 =================
 // 纯格式化函数，便于单测字段顺序（协议 V0.5）：
 // 速度,油门,档位,电压(0.1V),温度,电流(0.1A),刹车,故障位
@@ -172,8 +199,11 @@ static void handle_command(const char* c, const char* p) {
     return;
   }
   if (strcmp(c, cmd::GEAR) == 0) {
-    int v = atoi(p);
-    if (!(v == -1 || (v >= 1 && v <= 4))) { send_ack_err("INVALID_ARG"); return; }  // -1=R倒车, 1-4前进
+    int v = 0;
+    if (!parse_int_strict(p, &v) || !(v == -1 || (v >= 1 && v <= 4))) {
+      send_ack_err("INVALID_ARG");   // -1=R倒车, 1-4前进
+      return;
+    }
     // 换档必须车辆静止（家长端与服务端也有同样的前置，这里是最后一道）
     if (hal_read_speed_kph() > GEAR_CHANGE_MAX_SPEED_KPH) {
       send_ack_err("MOVING");
@@ -219,39 +249,57 @@ static void handle_command(const char* c, const char* p) {
   }
   if (strcmp(c, cmd::STEER) == 0) {
     // 转向角度 0-180（90=直行）
-    int a = atoi(p);
-    if (a < 0 || a > 180) { send_ack_err("INVALID_ARG"); return; }
+    int a = 0;
+    if (!parse_int_strict(p, &a) || a < 0 || a > 180) { send_ack_err("INVALID_ARG"); return; }
     g_steer = a;
     hal_set_steer(a);
     send_ack_ok();
     return;
   }
   if (strcmp(c, cmd::MUTE) == 0) {
-    g_mute = (strcmp(p, "ON") == 0) ? 1 : 0;
+    // 严格全串比对：任何非 ON/OFF 的串一律非法（旧实现把"非 ON"都当成 OFF 并回 OK）
+    if (strcmp(p, "ON") == 0) g_mute = 1;
+    else if (strcmp(p, "OFF") == 0) g_mute = 0;
+    else { send_ack_err("INVALID_ARG"); return; }
     send_ack_ok();
     return;
   }
   if (strcmp(c, cmd::HORN) == 0) {
-    bool on = (strcmp(p, "ON") == 0);
-    g_horn = on;
+    if (strcmp(p, "ON") == 0) g_horn = true;
+    else if (strcmp(p, "OFF") == 0) g_horn = false;
+    else { send_ack_err("INVALID_ARG"); return; }
     // 鸣笛音效由大脑播放；此处通知大脑当前喇叭状态
     send_ack_ok();
     return;
   }
   if (strcmp(c, cmd::BRAKE) == 0) {
-    g_brake = (strcmp(p, "ON") == 0);
-    if (g_brake) hal_set_brake_light(255);
-    else if (!g_ebrk) hal_set_brake_light(0);
-    send_ack_ok();
+    // 安全类命令：非法参数**绝不能导向"松开刹车"**（旧实现把任何非 ON 当成 OFF 并回 OK）。
+    // 非法时保持现状并回 INVALID_ARG：刹车已经踩着就继续踩着。
+    if (strcmp(p, "ON") == 0) {
+      g_brake = true;
+      hal_set_brake_light(255);
+      send_ack_ok();
+    } else if (strcmp(p, "OFF") == 0) {
+      g_brake = false;
+      if (!g_ebrk) hal_set_brake_light(0);
+      send_ack_ok();
+    } else {
+      send_ack_err("INVALID_ARG");
+    }
     return;
   }
   if (strcmp(c, cmd::EBRK) == 0) {
     if (strcmp(p, "OFF") == 0) {
-      // 解除急刹：动力先归零，等下次油门才动，防突然窜出
+      // 本地自锁按钮还按着时拒绝远程解除：否则远程解除会被按钮立刻推翻
+      if (g_ebrk_btn_held) {
+        send_ack_err("EBRK_BTN_HELD");
+        return;
+      }
+      // 解除急刹：动力先归零，等油门回零才重新给动力（防突然窜出）
+      // **不清 g_brake**：否则会误撤在先的 BRAKE:ON（#19.3）
       g_ebrk = false;
-      g_brake = false;
       hal_set_motor(0);
-      hal_set_brake_light(0);
+      if (!g_brake) hal_set_brake_light(0);
       send_ack_ok();
     } else {
       // 最高优先级急刹：断电 + 刹车灯 + 停止动力
@@ -364,12 +412,29 @@ static void drive_motor(void) {
   int brake = adc_to_brake_pct();
   bool failsafe = failsafe_active(g_link_ok, hal_millis(), g_last_cmd_ms);
 
-  g_faults = protection::evaluate(adc_to_voltage_x10(), adc_to_current_x10(),
-                                  adc_to_temp(), sensors_ok());
+  int wheel = hal_read_speed_kph();
+  // 轮速失效诊断：油门踩着却连续 1 秒零脉冲 → 传感器断线/未接
+  if (throttle > WHEEL_FAULT_THROTTLE_PCT && wheel == 0) {
+    if (!g_wheel_counting) {
+      g_wheel_counting = true;
+      g_wheel_zero_since_ms = hal_millis();
+    } else if (hal_millis() - g_wheel_zero_since_ms >= WHEEL_FAULT_MS) {
+      g_wheel_fault = true;
+    }
+  } else {
+    g_wheel_counting = false;
+  }
+  if (g_wheel_fault) g_gear = DEFAULT_GEAR;   // 闭环失效 → 降到最低档（不写 EEPROM）
+
+  uint8_t prot = protection::evaluate(g_prot, adc_to_voltage_x10(),
+                                      adc_to_current_x10(), adc_to_temp(),
+                                      sensors_ok());
+  g_faults = (uint8_t)(prot | (g_wheel_fault ? protection::WHEEL_FAULT : 0));
   g_await_zero_throttle = update_await_zero(g_await_zero_throttle, g_ebrk,
                                             failsafe, throttle);
-  int pwm = drive_pwm(g_faults, throttle, brake, g_gear,
-                      hal_read_speed_kph(), g_brake, g_ebrk, failsafe,
+  // 只有 POWER_CUT_MASK 里的故障直接断动力；轮速故障靠降档缓解
+  int pwm = drive_pwm((uint8_t)(g_faults & protection::POWER_CUT_MASK),
+                      throttle, brake, g_gear, wheel, g_brake, g_ebrk, failsafe,
                       g_await_zero_throttle);
   hal_set_motor(pwm);
 
@@ -381,19 +446,38 @@ static void drive_motor(void) {
 }
 
 // ================= 串口帧接收（状态机，可被单测直接喂字节）=================
+static const unsigned long FRAME_TIMEOUT_MS = 200;   // 半帧超时：丢弃并重同步
+static unsigned long g_line_start_ms = 0;
+static unsigned long g_feed_now_ms = 0;              // 当前喂入字节的时间戳（单测可指定）
+static int g_last_frame_len = 0;                     // 调试/测试：最近一帧完整行的长度
+
 static void on_frame_line(void) {
   char cmd_buf[32], params_buf[96];
+  g_last_frame_len = (int)g_line_len;
   if (frame_decode(g_line, cmd_buf, sizeof(cmd_buf), params_buf, sizeof(params_buf))) {
-    g_last_cmd_ms = hal_millis();   // 收到有效帧 = 心跳（失效安全用）
-    g_link_ok = true;               // 第一帧有效帧 = 链路建立
+    // 只有"链路类"命令才算心跳：CRC8 只有 1/256 碰撞率，噪声线上任何一条碰巧通过 CRC 的
+    // 帧都可能让失效安全永不触发（#19.5）
+    if (strcmp(cmd_buf, cmd::PING) == 0 || strcmp(cmd_buf, cmd::EBRK) == 0 ||
+        strcmp(cmd_buf, cmd::GEAR) == 0 || strcmp(cmd_buf, cmd::STATUS) == 0) {
+      g_last_cmd_ms = g_feed_now_ms;
+      g_link_ok = true;               // 第一帧链路类命令 = 链路建立
+    }
     handle_command(cmd_buf, params_buf);
   }
   g_line_len = 0;
 }
 
-static void feed_serial_byte(char c) {
-  if (g_line_len == 0 && c != '#') return;      // 帧同步：等帧头
-  if (g_line_len >= FRAME_MAX_LEN - 1) {        // 超长：丢弃并重同步
+static void feed_serial_byte_at(char c, unsigned long now_ms) {
+  g_feed_now_ms = now_ms;
+  if (g_line_len == 0) {
+    if (c != '#') return;                        // 帧同步：等帧头
+    g_line_start_ms = now_ms;
+  } else if (c == '#') {
+    // 缓冲里又出现帧头：上一帧丢了换行（两帧粘连）→ 立即从这一帧重新开始
+    g_line_len = 0;
+    g_line_start_ms = now_ms;
+  }
+  if (g_line_len >= FRAME_MAX_LEN) {             // 超长：丢弃并重同步（128 字节的合法帧要能装下）
     g_line_len = 0;
     return;
   }
@@ -401,8 +485,12 @@ static void feed_serial_byte(char c) {
   if (c == '\n') {
     g_line[g_line_len] = '\0';
     on_frame_line();
+  } else if (now_ms - g_line_start_ms > FRAME_TIMEOUT_MS) {
+    g_line_len = 0;                              // 半帧超时：丢弃
   }
 }
+
+static void feed_serial_byte(char c) { feed_serial_byte_at(c, hal_millis()); }
 
 // ================= 入口 =================
 // mega2560：Arduino 框架提供 main()，调用 setup/loop（需 C 链接）
@@ -449,6 +537,7 @@ void loop() {
   poll_seat();
 
   // ---- 急刹检测（本地兜底，不依赖大脑）----
+  g_ebrk_btn_held = buttons[4].last;   // 远程解除在按钮按着时无效（#19.3）
   if (buttons[4].last && !g_ebrk) {
     g_ebrk = true;
     hal_set_motor(0);
@@ -496,8 +585,31 @@ int test_format_stat(char* out, size_t n, int speed, int throttle, int gear,
                      current_x10, brake, faults);
 }
 uint8_t test_protection_eval(int v, int i, int t, bool sensor_ok) {
-  return protection::evaluate(v, i, t, sensor_ok);
+  return protection::evaluate(g_prot, v, i, t, sensor_ok);
 }
+void test_protection_reset(void) { g_prot.clear(); g_wheel_fault = false;
+  g_wheel_counting = false; g_wheel_zero_since_ms = 0; }
+bool test_wheel_fault_step(int throttle_pct, int wheel_kph, unsigned long now_ms) {
+  if (throttle_pct > WHEEL_FAULT_THROTTLE_PCT && wheel_kph == 0) {
+    if (!g_wheel_counting) {
+      g_wheel_counting = true;
+      g_wheel_zero_since_ms = now_ms;
+    } else if (now_ms - g_wheel_zero_since_ms >= WHEEL_FAULT_MS) {
+      g_wheel_fault = true;
+    }
+  } else {
+    g_wheel_counting = false;
+  }
+  if (g_wheel_fault) g_gear = DEFAULT_GEAR;
+  return g_wheel_fault;
+}
+void test_set_ebrk_btn_held(bool v) { g_ebrk_btn_held = v; }
+void test_feed_serial_at(const char* s, unsigned long now_ms) {
+  for (const char* q = s; *q; ++q) feed_serial_byte_at(*q, now_ms);
+}
+int test_last_frame_len(void) { return g_last_frame_len; }
+const char* test_last_ack(void) { return g_last_ack; }
+void test_feed_byte(char c, unsigned long now_ms) { feed_serial_byte_at(c, now_ms); }
 int test_drive_pwm(uint8_t faults, int throttle, int brake, int gear, int wheel,
                    bool brake_cmd, bool ebrk, bool failsafe, bool await_zero) {
   return drive_pwm(faults, throttle, brake, gear, wheel, brake_cmd, ebrk,
@@ -519,8 +631,9 @@ bool test_failsafe_now(void) {
 }
 void test_reset(void) { g_gear = DEFAULT_GEAR; g_light = false; g_mute = 0;
   g_steer = 90; g_strip_mode = 0; g_brake = false; g_ebrk = false; g_horn = false;
-  g_link_ok = false; g_last_cmd_ms = 0; g_line_len = 0;
-  g_await_zero_throttle = false; }
+  g_link_ok = false; g_last_cmd_ms = 0; g_line_len = 0; g_line_start_ms = 0;
+  g_last_frame_len = 0; g_await_zero_throttle = false; g_ebrk_btn_held = false;
+  g_last_ack[0] = '\0'; test_protection_reset(); }
 void test_boot(void) { g_gear = gear_from_storage(hal_gear_load()); }
 void test_loop_once(void) { loop(); }
 }

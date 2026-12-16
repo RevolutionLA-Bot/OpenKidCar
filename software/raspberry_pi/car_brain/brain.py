@@ -135,14 +135,13 @@ class Brain:
             self._send(C.MUTE, "ON" if self.mute else "OFF")
             self._emit("mute", self.mute)
         elif name == C.EBRK_BTN:
-            # 急刹 toggle：按下触发，再按解除
+            # 物理自锁按钮**只负责触发**：按下或旋转复位都不会解除急刹。
+            # 解除只能由家长端显式下发 EBRK:OFF —— 否则"按钮按着→远程解除→按钮又置位"
+            # 会三方活锁，而自锁按钮旋转复位后也没有任何路径发出 EBRK:OFF（#19.3）。
             if not is_press:
                 return
-            self.ebrk = not self.ebrk
-            if self.ebrk:
-                self._send_reliable(C.EBRK, "ON")
-            else:
-                self._send_reliable(C.EBRK, "OFF")
+            self.ebrk = True
+            self._send_reliable(C.EBRK, "ON")
             self._emit("ebrk", self.ebrk)
         elif name == C.STRIP_BTN:
             # 灯带：大脑决策切换，下发 STRIP 命令给小脑执行

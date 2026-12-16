@@ -198,6 +198,7 @@ function render(s) {
   if (fault & 2) faultNames.push("过流");
   if (fault & 4) faultNames.push("过温");
   if (fault & 8) faultNames.push("传感器故障");
+  if (fault & 16) faultNames.push("轮速传感器故障");
   $("chip-fault").style.display = fault ? "" : "none";
   $("fault-text").textContent = faultNames.length ? faultNames.join("/") : "保护";
 

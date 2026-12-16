@@ -15,6 +15,8 @@ constexpr uint8_t OVERCURRENT = 1 << 1;
 constexpr uint8_t OVERTEMP = 1 << 2;
 // ADC 越界（传感器短路/断线）：读数不可信，必须断动力而不是按公式算一个值继续用
 constexpr uint8_t SENSOR_FAULT = 1 << 3;
+// 轮速传感器失效：限速闭环会静默失效，降到最低档并上报（不直接断动力）
+constexpr uint8_t WHEEL_FAULT = 1 << 4;
 
 // 24V 系统：低于 21.0V 断动力（BMS 仍是主低压保护）
 constexpr int VOLTAGE_CUTOFF_X10 = 210;
@@ -23,14 +25,80 @@ constexpr int CURRENT_CUTOFF_X10 = 280;
 // 电池仓/电调仓温度上限（℃，NTC 10K B=3950 换算见 calibration.h）
 constexpr int TEMP_CUTOFF_C = 75;
 
-// sensor_ok=false 表示至少一路模拟量越界（见 cal::volt_fault / ntc_fault / current_fault）
-inline uint8_t evaluate(int voltage_x10, int current_x10, int temp_c, bool sensor_ok) {
+// 恢复阈值（迟滞）：已进入故障区后，必须回到这些值以下才算"脱离故障区"。
+// 没有迟滞时，电压在 21.0V 附近抖动会让动力反复"断→恢复→再断"。
+constexpr int VOLTAGE_RECOVER_X10 = 220;   // 22.0V
+constexpr int CURRENT_RECOVER_X10 = 250;   // 25.0A
+constexpr int TEMP_RECOVER_C = 70;         // 70℃
+
+// 连续确认次数：单次采样（电机 EMI 尖峰）不能切断动力
+constexpr int CONFIRM_SAMPLES = 3;
+
+// 断动力位：这些故障一旦锁存，动力直接归零
+constexpr uint8_t POWER_CUT_MASK =
+    LOW_VOLTAGE | OVERCURRENT | OVERTEMP | SENSOR_FAULT;
+
+struct ProtectionState {
+  uint8_t latched = 0;                 // 已锁存的故障位（不会自动恢复）
+  uint8_t pending = 0;                 // 已进入故障区、正在计数的位
+  uint8_t count[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+
+  void clear() {
+    latched = 0;
+    pending = 0;
+    for (int i = 0; i < 8; i++) count[i] = 0;
+  }
+};
+
+// 单拍判定：某一时刻是否越过**跳闸**阈值（无状态，供测试与文档对照）
+inline uint8_t trip_now(int voltage_x10, int current_x10, int temp_c,
+                        bool sensor_ok) {
   uint8_t f = 0;
   if (voltage_x10 > 0 && voltage_x10 < VOLTAGE_CUTOFF_X10) f |= LOW_VOLTAGE;
   if (current_x10 >= CURRENT_CUTOFF_X10) f |= OVERCURRENT;
   if (temp_c >= TEMP_CUTOFF_C) f |= OVERTEMP;
   if (!sensor_ok) f |= SENSOR_FAULT;
   return f;
+}
+
+// 带确认 + 迟滞 + 锁存的评估（固件主循环用它）
+//   - 未进入故障区：按跳闸阈值判定；
+//   - 已进入故障区（pending）：按**恢复阈值**判定（迟滞），抖动不会把计数清零；
+//   - 连续 CONFIRM_SAMPLES 次成立才锁存；
+//   - 锁存后不自动恢复，只能 protection_clear()（当前只在断电重启时清除）。
+inline uint8_t evaluate(ProtectionState& st, int voltage_x10, int current_x10,
+                        int temp_c, bool sensor_ok) {
+  uint8_t trip = 0;
+  if (st.pending & LOW_VOLTAGE) {
+    if (voltage_x10 > 0 && voltage_x10 < VOLTAGE_RECOVER_X10) trip |= LOW_VOLTAGE;
+  } else if (voltage_x10 > 0 && voltage_x10 < VOLTAGE_CUTOFF_X10) {
+    trip |= LOW_VOLTAGE;
+  }
+  if (st.pending & OVERCURRENT) {
+    if (current_x10 >= CURRENT_RECOVER_X10) trip |= OVERCURRENT;
+  } else if (current_x10 >= CURRENT_CUTOFF_X10) {
+    trip |= OVERCURRENT;
+  }
+  if (st.pending & OVERTEMP) {
+    if (temp_c >= TEMP_RECOVER_C) trip |= OVERTEMP;
+  } else if (temp_c >= TEMP_CUTOFF_C) {
+    trip |= OVERTEMP;
+  }
+  if (!sensor_ok) trip |= SENSOR_FAULT;
+
+  const uint8_t bits[4] = {LOW_VOLTAGE, OVERCURRENT, OVERTEMP, SENSOR_FAULT};
+  for (int i = 0; i < 4; i++) {
+    uint8_t b = bits[i];
+    if (trip & b) {
+      st.pending |= b;
+      if (st.count[i] < 255) st.count[i]++;
+      if (st.count[i] >= CONFIRM_SAMPLES) st.latched |= b;
+    } else {
+      st.pending = (uint8_t)(st.pending & ~b);
+      st.count[i] = 0;
+    }
+  }
+  return st.latched;
 }
 
 }  // namespace protection
