@@ -10,6 +10,7 @@
 #include "crc8.h"
 #include "frame.h"
 #include "hal/calibration.h"
+#include "hal/protection.h"
 #include "hal/wheel_speed.h"
 
 // ---- 固件测试钩子前向声明（src/main.cpp，UNIT_TEST 时暴露）----
@@ -29,6 +30,7 @@ int test_compute_motor_pwm(int throttle, int brake, int gear, int wheel,
 bool test_seat_from_adc(int adc);
 int test_format_stat(char* out, size_t n, int speed, int throttle, int gear,
                      int volt_x10, int temp, int current_x10, int brake);
+uint8_t test_protection_eval(int v, int i, int t);
 void test_reset(void);
 }
 
@@ -274,6 +276,16 @@ void test_motor_safety_priority(void) {
   TEST_ASSERT_EQUAL_INT(0, test_compute_motor_pwm(100, 6, 4, 0, false, false, false));
 }
 
+// ---- 保护阈值 ----
+void test_protection(void) {
+  TEST_ASSERT_EQUAL_INT(0, test_protection_eval(240, 100, 30));
+  TEST_ASSERT_BITS_HIGH(protection::LOW_VOLTAGE, test_protection_eval(200, 100, 30));
+  TEST_ASSERT_BITS_HIGH(protection::OVERCURRENT, test_protection_eval(240, 300, 30));
+  TEST_ASSERT_BITS_HIGH(protection::OVERTEMP, test_protection_eval(240, 100, 80));
+  uint8_t all = test_protection_eval(200, 300, 80);
+  TEST_ASSERT_BITS_HIGH(protection::LOW_VOLTAGE | protection::OVERCURRENT | protection::OVERTEMP, all);
+}
+
 // ---- 24V ADC 标定 ----
 void test_calibration(void) {
   TEST_ASSERT_EQUAL_INT(240, cal::voltage_x10(665));   // 24.0V
@@ -352,6 +364,7 @@ int main(void) {
   RUN_TEST(test_motor_safety_priority);
   RUN_TEST(test_motor_gear_limit);
   RUN_TEST(test_motor_wheel_derating);
+  RUN_TEST(test_protection);
   RUN_TEST(test_calibration);
   RUN_TEST(test_stat_format);
   RUN_TEST(test_seat_threshold);

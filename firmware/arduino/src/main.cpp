@@ -20,6 +20,7 @@
 #include "frame.h"
 #include "hal/calibration.h"
 #include "hal/hal.h"
+#include "hal/protection.h"
 
 // ================= 全局状态 =================
 static int   g_gear = 2;          // 速度档位（1-4），默认 2 档
@@ -48,6 +49,7 @@ static const int SEAT_ADC_THRESHOLD = 400;
 static const unsigned long SEAT_DEBOUNCE_MS = 300;
 static bool g_seat = false;
 static unsigned long g_seat_changed_ms = 0;
+static uint8_t g_faults = 0;   // 保护故障位图（低压/过流/过温）
 
 // 上行状态上报周期
 static const unsigned long STAT_INTERVAL_MS = 100;  // 10Hz
@@ -305,8 +307,11 @@ static void drive_motor(void) {
   // 失效安全（P1-2）：超过 3 秒未收到大脑命令 → 自动停车
   bool failsafe = (hal_millis() - g_last_cmd_ms > HEARTBEAT_TIMEOUT_MS);
 
-  int pwm = compute_motor_pwm(throttle, brake, g_gear, hal_read_speed_kph(),
-                              g_brake, g_ebrk, failsafe);
+  g_faults = protection::evaluate(adc_to_voltage_x10(), adc_to_current_x10(),
+                                  adc_to_temp());
+  int pwm = g_faults ? 0 : compute_motor_pwm(throttle, brake, g_gear,
+                                             hal_read_speed_kph(), g_brake,
+                                             g_ebrk, failsafe);
   hal_set_motor(pwm);
 
   // 刹车灯：物理踏板深度优先映射亮度；缓刹/急刹保持最亮
@@ -415,6 +420,9 @@ int test_format_stat(char* out, size_t n, int speed, int throttle, int gear,
                      int volt_x10, int temp, int current_x10, int brake) {
   return format_stat(out, n, speed, throttle, gear, volt_x10, temp,
                      current_x10, brake);
+}
+uint8_t test_protection_eval(int v, int i, int t) {
+  return protection::evaluate(v, i, t);
 }
 void test_reset(void) { g_gear = 2; g_light = false; g_mute = 0;
   g_steer = 90; g_strip_mode = 0; g_brake = false; g_ebrk = false; g_horn = false; }
