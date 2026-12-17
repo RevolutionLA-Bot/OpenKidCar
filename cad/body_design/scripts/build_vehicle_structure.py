@@ -314,25 +314,22 @@ def loft_x(stations):
         pts = [(-wb, zb), (wb, zb), (wt, zt), (-wt, zt)]
         wires.append(Part.makePolygon([Vector(x, y, z) for y, z in pts] +
                                       [Vector(x, pts[0][0], pts[0][1])]))
-    return Part.makeLoft(wires, True, True)
+    return Part.makeLoft(wires, True, False)   # 过截面的光滑 B 样条曲面
 
 
-# 前鼻锥罩（盖住电控仓上方，底面 330 距仓顶 320 留 10mm；前伸到 x=1240）
-add("ShellNose", loft_x([
-    (L.NOSE_X0, 170, 300, 150, 460),
-    (845.0, 160, 330, 145, 460),
-    (1118.0, 120, 330, 95, 395),
-    (1150.0, 100, 270, 75, 345),
-    (L.NOSE_X1, 30, 185, 18, 225),
-]), "shell")
-# 鼻锥金色中脊条
-add("ShellNoseStripe", loft_x([
-    (L.NOSE_X0, 16, 458, 16, 466),
-    (845.0, 16, 458, 16, 466),
-    (1118.0, 16, 393, 16, 401),
-    (1150.0, 16, 343, 16, 351),
-    (L.NOSE_X1, 16, 223, 16, 231),
-]), "shell")
+# 前鼻锥罩（11 段截面逼近曲面，盖住电控仓上方底 ≥330 留 10mm；前伸到 x=1240）
+_NOSE_SECS = [
+    (L.NOSE_X0, 172, 318, 152, 452),
+    (870.0, 160, 332, 146, 462),
+    (980.0, 146, 336, 122, 432),
+    (1118.0, 118, 330, 92, 388),
+    (1150.0, 102, 288, 76, 346),
+    (1200.0, 62, 236, 48, 286),
+    (L.NOSE_X1, 26, 186, 16, 226),
+]
+add("ShellNose", loft_x(_NOSE_SECS), "shell")
+# 鼻锥金色中脊条（贴着鼻锥顶面曲线）
+add("ShellNoseStripe", loft_x([(x, 16, zt - 3, 16, zt + 5) for x, _wb, _zb, _wt, zt in _NOSE_SECS]), "shell")
 # 前铲（金色/黑底，x 1150..1245，z 148..160）
 _sx0, _sx1, _sy = L.SPLITTER
 box("ShellSplitter", _sx1 - _sx0, 2 * _sy, 12, _sx0, -_sy, 148, "shell")
@@ -341,7 +338,7 @@ for side, st in ((1, "L"), (-1, "R")):
     box(f"ShellHeadLight_{st}", 64, 30, 12, 1162, side_y0(side, 58, 88), 236, "shell")
 # 前鼻锥支座：落在电控仓托板（x 865..895）顶面 z=156 → 鼻锥底面 330
 for side, st in ((1, "L"), (-1, "R")):
-    box(f"ShellNoseMount_{st}", 16, 16, 330 - 156, 879,
+    box(f"ShellNoseMount_{st}", 16, 16, 335 - 156, 879,
         side_y0(side, 200, 216), 156, "shell")
 
 # 侧箱（放样，左侧 + 镜像右侧）+ 侧蓝色灯带 + 支座
@@ -351,11 +348,11 @@ for x, y0, y1, z0, z1 in L.POD_SECTIONS:
     pts = [(y0, z0), (y1, z0), (y1, z1), (y0, z1)]
     _wires.append(Part.makePolygon([Vector(x, y, z) for y, z in pts] +
                                    [Vector(x, pts[0][0], pts[0][1])]))
-_pod_l = Part.makeLoft(_wires, True, True)
+_pod_l = Part.makeLoft(_wires, True, False)   # 光滑样条放样
 add("ShellSidePod_L", _pod_l, "shell")
 add("ShellSidePod_R", _pod_l.mirror(Vector(0, 0, 0), Vector(0, 1, 0)), "shell")
 for side, st in ((1, "L"), (-1, "R")):
-    box(f"ShellSideLed_{st}", 160, 8, 12, 540, side_y0(side, 356, 364), 296, "shell")
+    box(f"ShellSideLed_{st}", 160, 8, 12, 540, side_y0(side, 359, 367), 296, "shell")
     box(f"ShellPodMount_{st}", 30, 46, 10, 470, side_y0(side, 240, 286), L.RAIL_Z + L.RAIL, "shell")
 
 # 挡泥板（半环：外柱 − 内柱，再切掉 z<190）

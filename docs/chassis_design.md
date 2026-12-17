@@ -115,10 +115,10 @@ SSF = 轮距 B / (2 × 重心高度 h)
 
 | 部件 | 位置（mm） | 对应目标图 |
 |---|---|---|
-| 前鼻锥罩 `ShellNose`（放样红壳）+ 金脊条 `ShellNoseStripe`；支座 `ShellNoseMount_L/R` 落 x 879–895 托板 | 罩 x 800–1240，z 185–466；底 330 距电控仓顶 10mm | 前舱盖 / 车身外壳 |
+| 前鼻锥罩 `ShellNose`（光滑 B 样条放样红壳，7 截面）+ 金脊条 `ShellNoseStripe`；支座 `ShellNoseMount_L/R` 落 x 879–895 托板 | 罩 x 800–1240，z 185–466；底 330 距电控仓顶 10mm | 前舱盖 / 车身外壳 |
 | 前铲 `ShellSplitter`（黑底） | x 1150–1245，y ±235，z 148–160 | 前铲金边 |
 | 前大灯 `ShellHeadLight_L/R`（自发光） | x 1162–1226，y ±(58–88)，z 236–248 | 前灯组 |
-| 侧箱 `ShellSidePod_L/R`（放样）+ 蓝灯带 `ShellSideLed_L/R` + 支座 `ShellPodMount_L/R` | x 300–845，y 250–360（内侧面让开纵梁 245），z 160–340 | 车身外壳侧翼 |
+| 侧箱 `ShellSidePod_L/R`（光滑 B 样条放样，7 截面）+ 蓝灯带 `ShellSideLed_L/R` + 支座 `ShellPodMount_L/R` | x 300–845，y 250–360（内侧面让开纵梁 245），z 160–340 | 车身外壳侧翼 |
 | 挡泥板 `ShellFender_{Front,Rear}_{L,R}`（半环） | 前 r 216–252 / 后 r 186–229，y 406–494，z ≥190 | 前 / 后挡泥板 |
 | 头盔仓 `TrunkFloor/Wall*`（原后备箱改开口箱体，壁厚 12）+ `Helmet`(r88) + `HelmetVisor` | x −95…185，y ±150，z 400–640；头盔球心 (45,0,530) | 头盔仓 |
 | 无人机停机坪 `PadBase`(r140) + `PadRing`(r110–132) + 白色 `PadH_*` | 坐落在仓口 z 640–662，圆心 (45, 0) | 齐平停机坪（干杯一号 H 徽标） |
@@ -129,7 +129,7 @@ SSF = 轮距 B / (2 × 重心高度 h)
 | 前悬架 `SuspensionShock/Spring_L/R`（绞牙：杆 + 6 圈簧） | (1000, ±248, 152) → (1000, ±380, 240)，簧 R21 | 前桥转向（螺旋弹簧） |
 | 桶椅造型：头枕 / 座垫侧翼 / 靠背侧翼 / 四点织带 r9 | 见 `vehicle_layout.py` | 运动桶椅 + 安全带 |
 
-- **渲染图**（v0.2，红金概念配色 + 自发光灯效，2026-12-17，`media/images/vehicle_structure/`）：
+- **渲染图**（v0.2，2026-12-18 重渲：软件光栅 v2 = 平滑法线 + 金属漆高光/环境反射 + 地面软阴影 + 自发光灯效；`media/images/vehicle_structure/`）：
   [前左 3/4 总装](../media/images/vehicle_structure/iso_fl.png) · [后右 3/4 总装](../media/images/vehicle_structure/iso_rr.png) ·
   [正视图](../media/images/vehicle_structure/front.png) · [后视图](../media/images/vehicle_structure/rear.png) ·
   [左侧视](../media/images/vehicle_structure/side_left.png) · [右侧视](../media/images/vehicle_structure/side_right.png) ·
@@ -140,7 +140,7 @@ SSF = 轮距 B / (2 × 重心高度 h)
   2. 8 岁坐高超过防滚架顶杆（见上表）→ 同上，不允许；
   3. 制动碟改 140mm 后拉线张力 117–175 N（按 CAD 满载 53.2kg 为 138–207 N），3 岁儿童踩踏风险**更不利**，§11.2 人机工程缺口仍在；
   4. **质量**：质量表 18 项为估算（仅车轴按实体体积×7.85 回算 2.76kg 对账 + 轴承座 0.34kg），未称重；**加 2.1kg 可拆外观壳后"不含电池"为 35.3kg，超 35kg 基线 0.3kg → 需减重（更薄吸塑/减件）或维护者裁决是否把可拆外观件计入整备质量**（不装外观壳 33.2kg 达标）；
-  5. 外观壳为放样/挤出体块示意（非 A 级曲面，无分缝/卡扣/透镜/尾翼支架细节），目标效果图为 AI 概念渲染，比例与细节不能直接作为加工依据；
+  5. 外观壳为 B 样条放样/挤出体示意（鼻锥/侧箱曲面局部仍有褶皱状高光伪影，非 A 级曲面，无分缝/卡扣/透镜/尾翼支架细节），目标效果图为 AI 概念渲染，比例与细节不能直接作为加工依据；要接近效果图质感需在专用曲面/渲染工具（Alias/Blender 等）里重做外壳；
   6. 悬挂仅前轮两根绞牙示意（无摆臂/球头/后悬）；主销后倾/内倾、阿克曼转角、焊缝/紧固件、外壳分件未建模；前轮转向扫掠仅做 ±25° 静态旋转体积干涉检查。
 
 ## 7. 验收前检查
