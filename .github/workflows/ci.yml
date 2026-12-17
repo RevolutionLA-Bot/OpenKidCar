@@ -22,7 +22,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: 安装测试依赖
-        run: pip install pyserial
+        # aiohttp：tests/test_server_gates.py 会 import twin_server（#28.4）
+        run: pip install pyserial aiohttp
       - name: Python 语法编译检查
         working-directory: software/raspberry_pi
         run: python -m compileall -q car_brain digital_twin tools

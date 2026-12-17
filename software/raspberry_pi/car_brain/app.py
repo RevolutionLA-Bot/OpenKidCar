@@ -23,19 +23,69 @@ try:
     import serial as pyserial
 
     class SerialPort:
+        """pyserial 串口：非阻塞读 + 断线自动重连（#28.1 / #28.2）。
+
+        - read() 只取"已经到达"的字节：read(size) 会一直等到凑满 size 或超时，
+          在 10Hz 的 STAT 流上等于每帧等 50ms，状态泵被拖到约 19Hz。
+        - 拔线后读写抛异常 → 关闭并置空；下一次调用按 0.5s 退避重新打开，
+          所以串口恢复后状态流会自动恢复，不需要重启进程。
+        """
+
+        RECONNECT_BACKOFF_S = 0.5
+
         def __init__(self, port, baud):
             # serial_for_url：COM3 / /dev/ttyACM0 照常走串口；
             # socket://host:port 走 TCP 虚拟串口（软件在环联调用，无需真板）。
-            self.ser = pyserial.serial_for_url(port, baud, timeout=0.5)
+            self.port = port
+            self.baud = baud
+            self.ser = None
+            self._last_open_try = 0.0
+            self.reconnects = 0
+            self._open()
+
+        def _open(self):
+            self.ser = pyserial.serial_for_url(self.port, self.baud, timeout=0.05)
+            self._last_open_try = time.time()
+
+        def _ensure(self):
+            if self.ser is not None and getattr(self.ser, "is_open", True):
+                return
+            now = time.time()
+            if now - self._last_open_try < self.RECONNECT_BACKOFF_S:
+                raise ConnectionError("串口未连接，等待重连退避")
+            self._open()
+            self.reconnects += 1
+
+        def _drop(self):
+            try:
+                if self.ser is not None:
+                    self.ser.close()
+            except Exception:
+                pass
+            self.ser = None
 
         def read(self, size):
-            return self.ser.read(size)
+            try:
+                self._ensure()
+                n = getattr(self.ser, "in_waiting", 0)
+                if not n:
+                    return b""
+                return self.ser.read(min(size, n))
+            except Exception:
+                self._drop()
+                raise
 
         def write(self, data):
-            self.ser.write(data)
+            try:
+                self._ensure()
+                return self.ser.write(data)
+            except Exception:
+                self._drop()
+                raise
 
         def close(self):
-            self.ser.close()
+            self._drop()
+
 except ImportError:
     SerialPort = None
 
@@ -151,9 +201,6 @@ def main():
             elif cmd == "mute":
                 log.info("[语音] 静音指令 -> %s", "ON" if params == "on" else "OFF")
                 brain.set_mute(params == "on")
-            elif cmd == "gear":
-                log.info("[语音] 档位指令 -> %d 档", params)
-                brain.set_gear(params)
             elif cmd == "ebrk":
                 log.info("[语音] 急刹指令")
                 brain.remote_ebrake()
@@ -191,8 +238,8 @@ def main():
                 last_action = time.time()
                 demo_step += 1
                 if demo_step == 1:
-                    log.info("[大脑] 演示指令: 设置 3 档")
-                    brain.set_gear(3)
+                    log.info("[大脑] 演示指令: 打开灯带")
+                    brain.set_strip(1)
                 elif demo_step == 2:
                     log.info("[大脑] 演示指令: 打开大灯")
                     brain.set_light(True)

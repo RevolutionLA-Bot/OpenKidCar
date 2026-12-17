@@ -155,6 +155,10 @@ class TwinCore:
         # outbox 创建之前触发，导致后端启动竞态。
         self.kid_clients = set()       # 小车端 WebSocket
         self.parent_clients = set()    # 家长端 WebSocket
+        # 状态泵健康度（#28.1）：pump 抛异常时状态流会停更，/healthz 必须能看出来
+        self.last_pump_ok = time.monotonic()
+        self.pump_errors = 0
+        self.pump_stale = False
         self.outbox = queue.Queue(maxsize=4)   # ("state"|"log", data)，有界：状态帧可丢，积压不可接受
         self.voice = None
         self.voice_on = False
@@ -384,6 +388,8 @@ class TwinCore:
         return {
             "mode": self.mode,   # "sim" 仿真 / "real" 真实硬件
             "online": self.brain.cerebellum_online,
+            # 状态泵异常（串口断开等）时置真：两端据此知道"这帧是停更标记"（#28.1）
+            "stale": self.pump_stale,
             **snap,
             "battery_pct": self._battery_pct(snap["voltage"]),
             "gps": {
@@ -553,8 +559,19 @@ async def _ws_loop(ws, clients, command_handler, relay_to_peer):
     return ws
 
 
+def _origin_allowed(request) -> bool:
+    """本机页面发起的 WS/HTTP 才放行；浏览器里任意网页都能连 127.0.0.1（#20.2）。"""
+    origin = request.headers.get("Origin", "")
+    if not origin:
+        return True          # 非浏览器客户端（桥接进程、脚本）不带 Origin
+    return origin.startswith(("http://127.0.0.1:", "http://localhost:",
+                              "http://[::1]:"))
+
+
 async def ws_kid_handler(request):
-    # 小车端仅监听本机（127.0.0.1），无需额外鉴权
+    # 小车端只监听本机，但仍要挡跨站：浏览器里任意网页都能连 ws://127.0.0.1:8000/ws
+    if not _origin_allowed(request):
+        return web.Response(status=403, text="cross-site forbidden")
     ws = web.WebSocketResponse()
     await ws.prepare(request)
     return await _ws_loop(ws, core.kid_clients, core.handle_kid_command,
@@ -571,10 +588,37 @@ async def ws_parent_handler(request):
 
 # ================= 状态泵（只跑一次，服务双端） =================
 async def pump_loop():
+    """状态泵：任何异常都不能让这个 task 死掉（#28.1，与 #7 同型的结构性缺陷）。
+
+    真机模式下 core.pump() 会同步读串口（pyserial timeout=0.5），直接在事件循环里调用
+    会把 HTTP/WS 一起拖住（实测只有约 19Hz）。这里放到线程池里跑，事件循环保持空闲（#28.2）。
+    """
+    loop = asyncio.get_running_loop()
+    next_tick = time.monotonic()
     while True:
-        core.pump()
+        try:
+            await loop.run_in_executor(None, core.pump)
+            core.last_pump_ok = time.monotonic()
+            core.pump_stale = False
+        except Exception as e:                      # 串口断开 / 解析失败 / 属性错误……
+            core.pump_errors += 1
+            core.pump_stale = True
+            core.log(f"⚠️ 状态泵异常（{type(e).__name__}: {e}），状态流已停更")
+            try:
+                core.brain.cerebellum_online = False
+                core._emit_state(core._state())     # 让两端看到"停更"而不是静默无帧
+            except Exception:
+                pass
+            await asyncio.sleep(0.2)                 # 退避，别把日志刷爆
         await core.drain()
-        await asyncio.sleep(0.02)
+        # 固定 50Hz 节拍：按"下一拍时刻"而不是"干完再睡 20ms"，否则线程池往返 +
+        # drain 的开销会把帧率拖到 30Hz 出头（#28.2）
+        next_tick += 0.02
+        delay = next_tick - time.monotonic()
+        if delay > 0:
+            await asyncio.sleep(delay)
+        else:
+            next_tick = time.monotonic()             # 落后太多就重新起拍，别追帧
 
 
 # ================= HTTP 服务器构造 =================
@@ -587,14 +631,23 @@ async def no_cache(request, handler):
 
 
 # ================= 本地控制 API（干杯助手 MCP 工具 → 大脑） =================
+# 状态泵超过该秒数没有成功过，/healthz 就不能再说"我很好"（#28.1）
+PUMP_STALE_SECONDS = 2.0
+
+
 async def health_handler(request):
-    """本机健康检查：服务是否起来、当前模式、小脑在线状态。"""
+    """本机健康检查：服务是否起来、当前模式、小脑在线状态、状态泵是否新鲜。"""
+    age = time.monotonic() - core.last_pump_ok
+    stale = age > PUMP_STALE_SECONDS
     return web.json_response({
-        "ok": True,
+        "ok": not stale,
         "mode": core.mode,
         "online": core.brain.cerebellum_online,
         "voice": core.voice_on,
-    })
+        "pump_age_s": round(age, 3),
+        "pump_errors": core.pump_errors,
+        "stale": stale,
+    }, status=503 if stale else 200)
 
 
 async def control_handler(request):
@@ -677,19 +730,19 @@ async def main():
         print("  仅开发测试可加 --dev-allow-no-password 临时放行")
         print("=" * 58)
         sys.exit(1)
-    # 解析参数：--real-serial <串口> 切换真实硬件模式（默认仿真）
-    real_serial = None
-    if "--real-serial" in sys.argv:
-        idx = sys.argv.index("--real-serial")
-        if idx + 1 < len(sys.argv):
-            real_serial = sys.argv[idx + 1]
-        else:
-            print("用法：--real-serial <串口>，如 --real-serial /dev/ttyACM0")
-            sys.exit(1)
-    # 端口参数（去掉 --real-serial 相关）
-    args = [a for a in sys.argv[1:] if not a.startswith("--real-serial")]
-    kid_port = int(args[0]) if len(args) > 0 and args[0].isdigit() else 8000
-    parent_port = int(args[1]) if len(args) > 1 and args[1].isdigit() else 8001
+    # 参数解析用 argparse：旧实现只去掉 --real-serial 标志本身、没去掉它后面的串口名，
+    # 于是 `--real-serial COM3 8000 8001` 会把家长端端口解析成 8000（两端抢同一个端口，#28.3）
+    import argparse
+    parser = argparse.ArgumentParser(prog="twin_server.py")
+    parser.add_argument("kid_port", nargs="?", type=int, default=8000)
+    parser.add_argument("parent_port", nargs="?", type=int, default=8001)
+    parser.add_argument("--real-serial", dest="real_serial", default=None,
+                        help="真实硬件模式：Arduino 串口，如 /dev/ttyACM0 或 COM3")
+    parser.add_argument("--dev-allow-no-password", action="store_true",
+                        help="仅开发：允许不设密码启动")
+    opts = parser.parse_args()
+    real_serial = opts.real_serial
+    kid_port, parent_port = opts.kid_port, opts.parent_port
 
     if real_serial:
         # 重新构建 core（真实硬件模式）

@@ -19,7 +19,11 @@ ws.onmessage = (e) => {
   let m;
   try { m = JSON.parse(e.data); } catch { return; }
   if (m.type === "state") render(m.data);
-  else if (m.type === "error") showNotice(m.text);
+  else if (m.type === "error") {
+    showNotice(m.text);
+    // 被服务端拒绝的命令要立刻回滚本地高亮，不能等下一帧（#28.5）
+    if (lastState) render(lastState);
+  }
   else if (m.type === "audio") playAudio(m.data);
   else if (m.type === "video") $("remote-video").src = m.data;
   else if (m.type === "call") startVideoCall();
@@ -45,7 +49,10 @@ function setOnline(on) {
 }
 
 // ================= 状态渲染 =================
+let lastState = null;
+
 function render(s) {
+  lastState = s;
   // 运行模式徽章：真实模式下家长端看到的 GPS 是写死的模拟值，必须显式标注
   const real = s.mode === "real";
   $("mode-text").textContent = real ? "真机" : "仿真";

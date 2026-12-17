@@ -233,13 +233,12 @@ class Simulator:
         # 急刹
         self.ebrk_btn = Button((bx, by + (bh + gap) * 2 + 4, bw * 2 + gap, 42),
                                "急 刹", lambda: self.ceb.press_button("EBRK_BTN"), color=RED)
-        # 档位 + 语音（一行）
+        # 档位（只读显示：档位控制权归家长端，issue #9 / #28.5）+ 语音（一行）
         gy = by + (bh + gap) * 2 + 4 + 42 + 8
         self.gear_btns = []
         for g in range(1, 5):
             x = bx + (g - 1) * 52
-            self.gear_btns.append(Button((x, gy, 46, 40), f"{g}",
-                                         lambda gg=g: self.brain.set_gear(gg)))
+            self.gear_btns.append(Button((x, gy, 46, 40), f"{g}", None))
         self.voice_btn = Button((bx + 4 * 52 + 4, gy, 110, 40),
                                 "语音:开灯", self._simulate_voice, color=(40, 66, 58))
 
@@ -270,8 +269,6 @@ class Simulator:
                     self.brain.set_light(params == "on")
                 elif cmd == "mute":
                     self.brain.set_mute(params == "on")
-                elif cmd == "gear":
-                    self.brain.set_gear(params)
                 elif cmd == "ebrk":
                     self.brain.remote_ebrake()
                 elif cmd == "strip":

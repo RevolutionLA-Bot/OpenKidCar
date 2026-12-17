@@ -15,11 +15,19 @@ class SerialLink:
         """serial_obj：pyserial 串口对象，或实现了 read(size)/write(bytes) 的模拟对象。"""
         self.ser = serial_obj
         self._buf = b""
+        self.send_errors = 0
 
     def send(self, cmd: str, params: str | None = None) -> None:
-        """发送一帧（自动封装 + 校验）。"""
+        """发送一帧（自动封装 + 校验）。
+
+        写失败只计数、不抛：心跳线程不能因为一次写失败就死掉（#28.1），
+        断线状态由状态泵的读异常与 /healthz 的 stale 标记反映。
+        """
         frame = encode(cmd, params)
-        self.ser.write(frame)
+        try:
+            self.ser.write(frame)
+        except Exception:
+            self.send_errors += 1
 
     def receive(self) -> tuple[str, str] | None:
         """读取并解析一帧。
