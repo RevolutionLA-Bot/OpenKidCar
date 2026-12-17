@@ -1,0 +1,15 @@
+frame: FrameRail_L,FrameRail_R,FrameCross_n85,FrameCross_380,FrameCross_750,FrameCross_1000,Gusset_1000_L,Gusset_1000_R,Gusset_0_L,Gusset_0_R
+axle: Axle_Rear,Axle_Front_L,Axle_Front_R
+wheel: Wheel_Front_L,Wheel_Front_R,Wheel_Rear_L,Wheel_Rear_R
+steer: Kingpin_L,Knuckle_L,SteerArm_L,TieRod_L,Kingpin_R,Knuckle_R,SteerArm_R,TieRod_R,PitmanArm,SteerShaft,SteeringColumn,SteeringWheel,SteeringHub,SteerSpoke_0,SteerSpoke_1,SteerSpoke_2,SteerColumnSupport
+seat: SeatBase,SeatBack,SeatSlide_L,SeatPost_L,SeatSlide_R,SeatPost_R
+belt: SeatBeltLap_L,SeatBeltLap_R,SeatBeltShoulder_L,SeatBeltShoulder_R
+roll: RollBaseBar_L,RollPost_L,RollBrace_L,RollBaseBar_R,RollPost_R,RollBrace_R,RollTop
+bumper: Bumper_Front,BumperPlate_Front_L,BumperArm_Front_L,BumperPlate_Front_R,BumperArm_Front_R,Bumper_Rear,BumperPlate_Rear_L,BumperArm_Rear_L,BumperPlate_Rear_R,BumperArm_Rear_R
+battery: BatteryBox,BatteryStrap,BatteryHanger_L,BatteryHanger_R
+trunk: Trunk,TrunkPost_L,TrunkPost_R
+electronics: ElectronicsEnclosure,EnclosureShelf_880_L,EnclosureRiser_880_L,EnclosureShelf_880_R,EnclosureRiser_880_R,EnclosureShelf_1070_L,EnclosureRiser_1070_L,EnclosureShelf_1070_R,EnclosureRiser_1070_R
+motor: Motor,MotorMountPlate,MotorSprocket,AxleSprocket
+brake: BrakeDisc,BrakeCaliper,BrakeCable_A,BrakeCable_B
+pedal: PedalMountPlate,PedalArm_Throttle,PedalPad_Throttle,PedalPivot_Throttle,PedalArm_Brake,PedalPad_Brake,PedalPivot_Brake
+dash: DashboardPanel,DashboardBeam,DashboardPost_L,DashboardPost_R

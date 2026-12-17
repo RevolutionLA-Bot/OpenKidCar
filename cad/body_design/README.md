@@ -9,7 +9,8 @@
 |---|---|---|---|---|
 | `electronics_tray` | 可打印托盘 | 272×220×14 mm（含安装耳） | FCStd/STEP/STL | 树莓派 4B + Mega 2560 + 4 块自研 PCB + 降压模块 + 保险分线盒；放在商用 IP65 电控箱内 |
 | `dashboard_panel` | 可打印面板 | 200×70×5 mm | FCStd/STEP/STL | 5 个 12mm 按钮 + 1 个 22mm 自锁急停 + 4 个 M4 安装孔 |
-| `chassis_reference` | 概念参考模型 | 轴距 1000、轮距 850、14 寸轮、离地 120 mm | FCStd/STEP/STL | 26 个部件，用于布置/干涉/重心讨论；**不是制造图** |
+| `chassis_reference` | 概念参考模型（旧） | 轴距 1000、轮距 850、14 寸轮、离地 120 mm | FCStd/STEP/STL | 26 个部件，早期布置讨论用；**已被 vehicle_structure 取代，不是制造图** |
+| `vehicle_structure` | 整车结构总装 v0.1 | 长 1400×宽 980×高 992，轴距 1000、轮距 900、离地 100 mm | FCStd/STEP/STL | 96 个实体 / 15 个分组：车架、前后桥+四轮、转向、座椅、防滚架、电池仓、后备箱、电控仓、电机、制动、踏板、仪表台、安全带锚点；`check_vehicle_structure.py` 逐项核对基线 |
 
 ## 参数化重建
 
@@ -19,6 +20,8 @@
 "C:/Program Files/FreeCAD 1.1/bin/freecadcmd.exe" cad/body_design/scripts/build_electronics_tray.py
 "C:/Program Files/FreeCAD 1.1/bin/freecadcmd.exe" cad/body_design/scripts/build_dashboard_panel.py
 "C:/Program Files/FreeCAD 1.1/bin/freecadcmd.exe" cad/body_design/scripts/build_chassis_reference.py
+"C:/Program Files/FreeCAD 1.1/bin/freecadcmd.exe" cad/body_design/scripts/build_vehicle_structure.py
+"C:/Program Files/FreeCAD 1.1/bin/freecadcmd.exe" cad/body_design/scripts/check_vehicle_structure.py   # 退出码 0 = 全部通过
 ```
 
 尺寸参数在各脚本顶部；改参数后重新运行即可覆盖输出。公共导出函数在 `scripts/cad_utils.py`。
@@ -45,12 +48,31 @@
 - 安装孔为 4×M4；面板后部有两条加强筋。
 - 打印前确认按钮螺纹/卡扣直径、急停尾部深度和线束弯折空间。
 
-## 底盘参考模型
+## 整车结构 v0.1（`vehicle_structure/`）
+
+- **布局/尺寸/质量/SSF 的唯一数据源是 `scripts/vehicle_layout.py`**，建模与核对脚本都从它取数；
+  坐标系：原点 = 后轴中心地面投影，X 向前，Y 向左，Z 向上（mm）。
+- 文件：`vehicle_structure.FCStd` / `.step` / `.stl` + `groups.txt`（分组 → 零件名，核对脚本按组取包围盒/质量）。
+- **核对结论（`check_vehicle_structure.py` 实测，96 个实体合法）**：
+  长 1400 ∈ [1400,1600]、宽 980 ≤1000、高 992 ≤1100；轴距 1000、轮距 900（由四轮圆心读出）；
+  最小离地 100 = 电池仓底面（全车非轮件最低；制动碟 108 / 踏板 105 / 主销 118 / 纵梁 120）；
+  座垫安装面 350 / 座面 390 ∈ [350,450]；不含电池 33.2 kg ≤35 kg（质量表 17 项为估算，车轴按实体体积回算 2.76 kg 对账）；
+  纵梁 80kg 静载弯曲 σ=50.0 MPa ≤80 MPa（6061-T6 方管 30×30×2.0）；SSF(15kg)=1.22 ≥1.1；
+  **SSF(30kg)=0.99 <1.1 → 禁止搭载 >15kg**（与 `docs/powertrain_sizing.md` §11.1 一致）；
+  跨组干涉 0 处（15 对白名单设计接触：轴穿轮毂/轴承板/转向节、碟/链轮套轴、上锚点夹立柱、拉线接头）；
+  前轮绕主销 ±25° 旋转后与所有非转向零件无碰撞。
+- 布置要点、已知限制见 `docs/chassis_design.md` §6.1（含每部件坐标表）。
+- 与旧 `chassis_reference` 的差异：轮距 850→900、车架改铝方管、制动件（140mm 碟+卡钳+拉线）纳入建模、
+  电控仓移到前轴上方（让开转向摇臂/拉杆）、电池仓下挂两纵梁之间（离地 100 最低）、防滚架加后斜撑。
+- 仍**不是制造图**：悬挂、主销后倾/内倾、阿克曼、焊缝/紧固件、外壳未建模；质量未称重。
+
+## 底盘参考模型（旧概念，已被整车结构取代）
 
 - 参数：轴距 1000mm、轮距 850mm、14 寸轮（半径 178mm）、轮宽 100mm、车架宽 460mm、离地 120mm、电池仓 300×220×120mm、防滚架顶高约 820mm。
 - 包含：纵梁/横梁、前后桥/四轮、电池仓、座椅支撑/座椅/靠背、防滚架、转向柱/方向盘、前后防撞。
 - **不包含**：悬架、转向节/阿克曼几何、具体紧固件、焊接/夹具；实车必须按选定底盘实测回填。
   **制动件（卡钳/碟片/拉线）本模型不建模**：选型与采购见 `docs/hardware_bom.md` 第 42 项，制动力矩复核见 `docs/powertrain_sizing.md` §7.3。
+  制动件已在 `vehicle_structure` 中建模（140mm 碟片）。
 - 参考模型只用于布置检查和沟通，不能直接下料或打印承重件。
 
 ## 待硬件确定后补充
