@@ -108,6 +108,7 @@ SSF = 轮距 B / (2 × 重心高度 h)
 | 仪表台 | 面板 200×70×5 @ x 768–773、z 470–540；横梁 (755–775, ±108, 450–470)；立柱 x 745–765 落 x=750 横梁 | 面板让开方向盘（最大 x≈758）与转向柱 |
 | 防撞梁 | 前 x 1160–1200、后 x −200…−160，z 170–210，y ±310；端板贴纵梁端面（x=1090 / −110），支臂面接触 | 无零件超出防撞梁外廓；长 1400 |
 
+- **渲染图**（按分组配色，2026-12-17）：[前左 3/4 总装](../media/images/vehicle_structure/iso_fl.png) · [后右 3/4 总装](../media/images/vehicle_structure/iso_rr.png) · [右侧视](../media/images/vehicle_structure/side_right.png) · [左侧视](../media/images/vehicle_structure/side_left.png) · [俯视](../media/images/vehicle_structure/top.png) · [底盘骨架（隐藏车轮/座椅/防滚架/后备箱/防撞梁）](../media/images/vehicle_structure/frame_iso.png) · [前部转向+电控仓](../media/images/vehicle_structure/steer_iso.png)
 - **已知限制（如实记录，未解决项不勾销）**
   1. 30kg 乘员 SSF=0.99 <1.1 → 禁止搭载 >15kg（与 `powertrain_sizing.md` §11.1 一致）；
   2. 8 岁坐高超过防滚架顶杆（见上表）→ 同上，不允许；

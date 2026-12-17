@@ -62,6 +62,7 @@
   跨组干涉 0 处（15 对白名单设计接触：轴穿轮毂/轴承板/转向节、碟/链轮套轴、上锚点夹立柱、拉线接头）；
   前轮绕主销 ±25° 旋转后与所有非转向零件无碰撞。
 - 布置要点、已知限制见 `docs/chassis_design.md` §6.1（含每部件坐标表）。
+- 渲染图（按分组配色，`media/images/vehicle_structure/`）：[前左 3/4](../../media/images/vehicle_structure/iso_fl.png)、[后右 3/4](../../media/images/vehicle_structure/iso_rr.png)、[右侧视](../../media/images/vehicle_structure/side_right.png)、[左侧视](../../media/images/vehicle_structure/side_left.png)、[俯视](../../media/images/vehicle_structure/top.png)、[底盘骨架](../../media/images/vehicle_structure/frame_iso.png)、[前部转向+电控仓](../../media/images/vehicle_structure/steer_iso.png)
 - 与旧 `chassis_reference` 的差异：轮距 850→900、车架改铝方管、制动件（140mm 碟+卡钳+拉线）纳入建模、
   电控仓移到前轴上方（让开转向摇臂/拉杆）、电池仓下挂两纵梁之间（离地 100 最低）、防滚架加后斜撑。
 - 仍**不是制造图**：悬挂、主销后倾/内倾、阿克曼、焊缝/紧固件、外壳未建模；质量未称重。
