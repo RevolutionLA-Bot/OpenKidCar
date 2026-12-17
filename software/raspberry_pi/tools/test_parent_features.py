@@ -10,14 +10,17 @@ import aiohttp
 
 
 async def get_state(ws, want=None, timeout=5):
-    async with asyncio.timeout(timeout):
-        async for msg in ws:
-            if msg.type == aiohttp.WSMsgType.TEXT:
-                d = json.loads(msg.data)
-                if d.get("type") == "state":
-                    s = d["data"]
-                    if want is None or want(s):
-                        return s
+    try:
+        async with asyncio.timeout(timeout):
+            async for msg in ws:
+                if msg.type == aiohttp.WSMsgType.TEXT:
+                    d = json.loads(msg.data)
+                    if d.get("type") == "state":
+                        s = d["data"]
+                        if want is None or want(s):
+                            return s
+    except (asyncio.TimeoutError, aiohttp.ClientError):
+        return None
     return None
 
 
@@ -68,6 +71,15 @@ async def main() -> int:
         FAILURES.extend([] if ok4 else ["轨迹历史"])
         if s and n:
             print(f"    最新点: lat={s['gps']['lat']} lng={s['gps']['lng']}")
+
+        # 5. 退出前把车停稳：背靠背跑 test_reverse 时它的静止闸要求 |speed| ≤ 0.5 km/h，
+        #    只松油门 0.3s 时残余车速约 3.5 km/h（10Hz × 0.88 衰减）会让下一个脚本被拒（#23.2）
+        await kws.send_str(json.dumps({"type": "throttle", "value": 0}))
+        s = await get_state(pws, lambda s: abs(s["speed"]) <= 0.1, timeout=10)
+        ok5 = s is not None
+        print(f"[5] 退出前停稳 |speed|≤0.1: {'✅' if ok5 else '❌'}"
+              f" speed={s['speed'] if s else None}")
+        FAILURES.extend([] if ok5 else ["退出前停稳"])
 
         await kws.close()
         await pws.close()

@@ -138,7 +138,7 @@ def all_boards():
 
 
 def all_board_holes():
-    """[(board, (x, y)), ...]，共 16 个 M3 孔位（托盘坐标）。"""
+    """[(board, (x, y)), ...]，共 12 个 M3 孔位（3 块在产板 × 4，托盘坐标）。"""
     out = []
     for b in all_boards():
         for h in b["holes"]:

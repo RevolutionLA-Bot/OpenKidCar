@@ -41,6 +41,13 @@ async def main() -> int:
         kws = await sess.ws_connect("ws://127.0.0.1:8000/ws")     # 小车端：只读 + 油门
         pws = await sess.ws_connect("ws://127.0.0.1:8001/ws")     # 家长端：换档
 
+        # 0. 起步前等静止（上一个脚本可能留下残余车速；静止闸 |speed| ≤ 0.5 km/h 会拒绝换档）
+        await kws.send_str(json.dumps({"type": "throttle", "value": 0}))
+        await pws.send_str(json.dumps({"type": "release_ebrk"}))   # 清掉可能的急刹锁存
+        s = await get_state(kws, lambda s: abs(s["speed"]) <= 0.5 and not s["ebrk"], timeout=10)
+        check("[0] 起步前静止且未急刹", bool(s),
+              f"speed={s['speed'] if s else None} ebrk={s['ebrk'] if s else None}")
+
         # 1. 家长设 R 档（-1）
         await pws.send_str(json.dumps({"type": "gear", "value": -1}))
         s = await get_state(kws, lambda s: s["gear"] == -1)

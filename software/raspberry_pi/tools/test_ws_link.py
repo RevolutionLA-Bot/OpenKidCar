@@ -53,6 +53,11 @@ async def main() -> int:
         await sess.close()
         return 2      # 2 = 链路根本没起来（与"跑通了但有断言失败"区分）
 
+    # 0. 先解除急刹：上一个脚本（如 test_xiaozhi_mcp 的 car.ebrake）可能留下锁存，
+    #    这样重复跑整个序列时第 5 步才是真的在测"远程急刹"（#23.2）
+    await parent.send_str(json.dumps({"type": "release_ebrk"}))
+    await recv_until(kid, "state", timeout=1.0)
+
     # 1. 两端都应收到状态快照（同一辆车）
     s1 = await recv_until(kid, "state")
     s2 = await recv_until(parent, "state")

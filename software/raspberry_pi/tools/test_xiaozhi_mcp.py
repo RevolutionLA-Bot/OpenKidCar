@@ -159,6 +159,16 @@ async def main() -> int:
         if state.get("gear") == 3:
             failures.append("car.gear 被拒了但档位还是变了")
 
+    # 收尾：解除 car.ebrake 的锁存（尽力而为；让后续脚本/重复运行不受影响，#23.2）
+    try:
+        import aiohttp
+        async with aiohttp.ClientSession() as sess:
+            async with sess.ws_connect("http://127.0.0.1:8001/ws") as pws:
+                await pws.send_str(json.dumps({"type": "release_ebrk"}))
+                await asyncio.sleep(0.3)
+    except Exception:
+        pass
+
     if failures:
         print(f"\n存在失败 ❌: {failures}")
         return 1
