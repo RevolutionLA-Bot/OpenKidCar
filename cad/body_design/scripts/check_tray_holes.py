@@ -1,13 +1,13 @@
-"""核对电子托盘上的 16 个自研板 M3 安装孔。
+"""核对电子托盘上的 12 个在产自研板 M3 安装孔（3 块在产板 × 4）。
 
 检查项：
   1. 四块板各 4 个安装孔，孔距与 issue #22 给的数值（92×64 / 52×39 / 92×74 /
      62×44）交叉核对——本脚本的孔距是直接读 .kicad_pcb 的，不是抄来的。
-  2. 16 个孔位都在托盘内腔（围边以内）。
-  3. 16 个孔位都落在各自板框以内。
+  2. 12 个孔位都在托盘内腔（围边以内）。
+  3. 12 个孔位都落在各自板框以内。
   4. 四块板板框互不干涉，也不与树莓派 / Mega 干涉。
   5. 若本脚本被 freecadcmd 运行（能 import FreeCAD），额外加载导出的
-     electronics_tray.step，确认这 16 个位置在实体上确实是通孔（无材料），
+     electronics_tray.step，确认这 12 个位置在实体上确实是通孔（无材料），
      且孔旁有材料。
 
 用法：
@@ -31,7 +31,7 @@ ISSUE_PITCH = {
     "OpenKidCar_SensorProtection": (92.0, 64.0),
     "OpenKidCar_UARTLevelShifter": (52.0, 39.0),
     "OpenKidCar_IOBreakout": (92.0, 74.0),
-    "OpenKidCar_SafetyBoard": (62.0, 44.0),
+    # SafetyBoard 已废弃、不投产（issue #18），不再作为托盘核对对象
 }
 TOL = 1e-6
 
@@ -94,9 +94,9 @@ for b in boards:
         print("    OK   板框在托盘内腔内")
 
 print("-" * 78)
-print("16 孔统计：%d" % total_holes)
-if total_holes != 16:
-    fail("托盘上的自研板安装孔应为 16 个，实际 %d 个" % total_holes)
+print("孔统计：%d" % total_holes)
+if total_holes != 12:
+    fail("托盘上的在产自研板安装孔应为 12 个，实际 %d 个" % total_holes)
 
 # ---- 4 ----
 print("-" * 78)
@@ -146,10 +146,10 @@ else:
                 ok += 1
         print("  通孔核对：%d / %d 通过" % (ok, len(L.all_board_holes())))
         if ok == len(L.all_board_holes()):
-            print("  OK   16 个孔位在导出模型上都是通孔且带支撑柱")
+            print("  OK   12 个孔位在导出模型上都是通孔且带支撑柱")
 
 print("=" * 78)
 if problems:
     print("TOTAL FAIL: %d" % len(problems))
     sys.exit(1)
-print("TOTAL: 4 块板 16 个 M3 孔位全部在托盘上、落在板框内，且与 .kicad_pcb 一致")
+print("TOTAL: 3 块在产板 12 个 M3 孔位全部在托盘上、落在板框内，且与 .kicad_pcb 一致")

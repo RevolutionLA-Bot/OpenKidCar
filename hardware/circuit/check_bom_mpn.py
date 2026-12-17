@@ -26,11 +26,12 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 CIRCUIT_DIR = os.path.join(ROOT, "hardware", "circuit")
 PCB_DIR = os.path.join(ROOT, "hardware", "pcb")
 
+# SafetyBoard 已废弃、不投产（issue #18）：不再校验它的 BOM，
+# 文件仅作设计留档保留。
 BOARDS = [
     "OpenKidCar_SensorProtection",
     "OpenKidCar_UARTLevelShifter",
     "OpenKidCar_IOBreakout",
-    "OpenKidCar_SafetyBoard",
 ]
 
 REF_RE = re.compile(r"^([A-Za-z_]+)(\d+)$")
@@ -285,7 +286,7 @@ def main(argv):
     if all_problems:
         print("TOTAL FAIL: %d" % len(all_problems))
         return 1
-    print("TOTAL: 4 块板全部通过（MPN 齐备 + 逐封装数量与 PCB 一致）")
+    print("TOTAL: 3 块在产板全部通过（MPN 齐备 + 逐封装数量与 PCB 一致）")
     return 0
 
 

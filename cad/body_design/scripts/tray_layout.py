@@ -38,12 +38,13 @@ MEGA_HOLE = (75.0, 43.2)     # Mega 孔距近似值，用 ±3.5mm 长槽容错�
 MEGA_SLOT = 3.5
 MEGA_SIZE = (101.6, 53.3)    # Mega 2560 板框
 
-# ---- 4 块自研板在托盘上的板中心（板框中心），孔位由 .kicad_pcb 读出 ----
+# ---- 在产自研板在托盘上的板中心（板框中心），孔位由 .kicad_pcb 读出 ----
+# OpenKidCar_SafetyBoard 已废弃、不投产（issue #18），不再占托盘孔位；
+# 它的文件与 BOM 仅作设计留档保留。
 BOARD_PLACEMENT = [
     ("OpenKidCar_SensorProtection", (52.0, 5.0)),
     ("OpenKidCar_UARTLevelShifter", (-82.0, -70.5)),
     ("OpenKidCar_IOBreakout", (-62.0, 0.0)),
-    ("OpenKidCar_SafetyBoard", (-3.0, -73.0)),
 ]
 
 # ---- 降压模块 / 保险分线盒通用固定孔（M3）----
