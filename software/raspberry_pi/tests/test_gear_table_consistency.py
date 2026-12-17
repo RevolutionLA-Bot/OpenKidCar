@@ -15,6 +15,7 @@ FIRMWARE = REPO / "firmware" / "arduino" / "src" / "main.cpp"
 PRD = REPO / "docs" / "product_requirements.md"
 SIM = REPO / "software" / "raspberry_pi" / "car_brain" / "cerebellum_sim.py"
 README = REPO / "README.md"
+ROADMAP = REPO / "docs" / "roadmap.md"
 
 
 def firmware_gears():
@@ -68,12 +69,41 @@ class TestGearTableConsistency(unittest.TestCase):
         self.assertEqual(firmware_gears(), sim_gears(),
                          "固件档位表与仿真小脑档位表不一致")
 
-    def test_readme_states_the_same_max(self):
+    @staticmethod
+    def _parse_decl(text: str):
+        """档位声明形如 "4 / 6 / 9 / 12 km/h，R 档 3 km/h"：
+        单位只写在最后，所以不能按 "N km/h" 逐个匹配。"""
+        head = text.split("R 档")[0]
+        gears = [int(x) for x in re.findall(r"\d+", head)]
+        m = re.search(r"R\s*档\s*(\d+)", text)
+        return gears, (int(m.group(1)) if m else None)
+
+    def test_readme_gear_table_matches(self):
+        """解析 README 的档位声明（不是 grep 字符串——否则把档位表改坏也测不出来）。"""
         s = README.read_text(encoding="utf-8")
-        top = max(firmware_gears())
-        self.assertIn(f"{top} km/h", s, "README 没有声明当前最高档速度")
-        # 旧上限不应再出现在 README 的合规声明里
-        self.assertNotIn("10/15/20/25 km/h（原", s)
+        m = re.search(r"四档速度上限：(.*)", s)
+        self.assertIsNotNone(m, "README 里找不到档位上限声明")
+        gears, rev = self._parse_decl(m.group(1))
+        self.assertEqual(gears, firmware_gears(),
+                         f"README 档位声明 {gears} 与固件 {firmware_gears()} 不一致")
+        self.assertEqual(rev, firmware_reverse(), "README 的 R 档与固件不一致")
+
+    def test_roadmap_gear_table_matches(self):
+        """docs/roadmap.md 的档位表同样要解析（上一轮完全没覆盖）。"""
+        s = ROADMAP.read_text(encoding="utf-8")
+        m = re.search(r"档位.*?（4 档可切换：(.*)", s)
+        self.assertIsNotNone(m, "roadmap 里找不到档位声明")
+        gears, rev = self._parse_decl(m.group(1))
+        self.assertEqual(gears, firmware_gears(),
+                         f"roadmap 档位 {gears} 与固件 {firmware_gears()} 不一致")
+        self.assertEqual(rev, firmware_reverse(), "roadmap 的 R 档与固件不一致")
+
+    def test_old_gear_table_is_not_claimed_as_current(self):
+        """旧上限只能以"已废止"的形态出现。"""
+        s = README.read_text(encoding="utf-8")
+        for line in s.splitlines():
+            if "10/15/20/25" in line:
+                self.assertIn("废止", line, f"旧档位表出现在未标注废止的行：{line}")
 
     def test_top_gear_is_the_standard_limit(self):
         """最高档必须是 12 km/h（GB 6675.2-2025 的 3–6 岁档）。"""

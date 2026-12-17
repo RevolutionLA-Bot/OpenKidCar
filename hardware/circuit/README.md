@@ -93,6 +93,11 @@
 
 ---
 
+> ## ⚠️ 本板已废弃、不投产（issue #18）
+> 安全链路改用现成的安全继电器模块（带复位联锁 + 镜像触点），见 `docs/hardware_bom.md` 第 41 项。
+> 本节内容仅作设计留档：**不要打样、不要采购**；它只有"急停常闭→线圈"一条回路，
+> 没有复位联锁、没有触点回读、没有第二通道进 MCU。
+
 # 急停/接触器控制板 v0.1
 
 > KiCad 工程：[`hardware/pcb/OpenKidCar_SafetyBoard/`](../pcb/OpenKidCar_SafetyBoard/)。

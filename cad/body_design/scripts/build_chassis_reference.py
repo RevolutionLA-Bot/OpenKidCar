@@ -1,7 +1,9 @@
 """干杯一号 参数化底盘参考模型（概念件，非制造图）。
 
 用于核对轴距、轮距、离地间隙、电池仓/座椅/防滚架/转向柱布置。
-不包含悬架、转向节、制动卡钳等生产细节；实车须以选定底盘为准。
+不包含悬架、转向节等生产细节；实车须以选定底盘为准。
+**制动件（卡钳/碟片/拉线）本模型不建模**，选型与采购见 `docs/hardware_bom.md` 第 42 项
+（线拉机械碟刹，160mm 碟片）与 `docs/powertrain_sizing.md` §7.3 的制动力矩复核。
 用法：freecadcmd cad/body_design/scripts/build_chassis_reference.py
 """
 
