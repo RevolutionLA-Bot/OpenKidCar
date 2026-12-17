@@ -6,3 +6,4 @@
 "J4","ServoBench","TSW-103-07-G-S","Samtec","https://www.samtec.com/products/tsw","Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical","1","","同上，1×3 位"
 "J5","Lights","TSW-106-07-G-S","Samtec","https://www.samtec.com/products/tsw","Connector_PinHeader_2.54mm:PinHeader_1x06_P2.54mm_Vertical","1","","同上，1×6 位"
 "J6","Strip","TSW-102-07-G-S","Samtec","https://www.samtec.com/products/tsw","Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical","1","","同上，1×2 位"
+"R1","330","MFR-25FBF52-330R","Yageo","","Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal","1","","灯带数据线串阻（issue #21 15.6）：D11 → R1 → D11_R → J6.1，抑制长线反射；与其它板同系列 1/4W 金属膜电阻一致；Datasheet 留空原因见 SensorProtection 的同系列说明"
