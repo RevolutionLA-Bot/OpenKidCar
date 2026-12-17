@@ -113,8 +113,29 @@ class CerebellumSim:
         self.horn = bool(on)
 
     # ---------- 故障注入（验证用，issue #23.1）----------
+    # 保护阈值与固件 protection.h 同口径（21.0V / 28A / 75℃）。这里是**镜像**，
+    # 权威判定在固件；仿真侧的目的是让"物理量 → 故障位"这条链可被验证。
+    VOLTAGE_CUTOFF_V = 21.0
+    CURRENT_CUTOFF_A = 28.0
+    TEMP_CUTOFF_C = 75.0
+
+    def inject_physical(self, voltage_v=None, current_a=None, temp_c=None):
+        """按**物理量**注入：让保护判定自己跑出故障位（推荐用法）。
+
+        直接写故障位（inject_fault）绕过判定，只适合测"故障位能不能传到前端"。
+        """
+        bits = 0
+        if voltage_v is not None and voltage_v < self.VOLTAGE_CUTOFF_V:
+            bits |= 1
+        if current_a is not None and current_a >= self.CURRENT_CUTOFF_A:
+            bits |= 2
+        if temp_c is not None and temp_c >= self.TEMP_CUTOFF_C:
+            bits |= 4
+        self.fault = bits
+        return bits
+
     def inject_fault(self, bits: int):
-        """注入保护故障位（1=低压 2=过流 4=过温 8=传感器 16=轮速）。"""
+        """直接写故障位（绕过保护判定，仅用于"位能不能传到 STAT/前端"的测试）。"""
         self.fault = int(bits) & 0x1F
 
     def clear_faults(self):

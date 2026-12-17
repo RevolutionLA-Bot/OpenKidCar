@@ -15,6 +15,7 @@
 #include <string>
 #include <thread>
 
+#include <math.h>
 #include <stdio.h>
 
 static std::mutex g_rx_mtx;
@@ -110,9 +111,46 @@ static int ramp(int period_ms, int max) {
 int hal_analog_throttle(void) { return ramp(3000, 1023); }   // 3 秒一个油门循环
 int hal_analog_brake(void)    { return 0; }                  // native 演示默认不踩刹车；刹车逻辑由纯函数单测覆盖
 int hal_analog_seat(void)     { return hal_millis() > 1500 ? 800 : 0; }  // 1.5s 后"坐下"
-int hal_analog_voltage(void)  { return 665; }   // 24V 系统，30K:4.7K 分压 → 24.0V
-int hal_analog_temp(void)     { return 456; }   // 10K 上拉 + 10K NTC(B=3950)：adc 456 ≈ 30℃
-int hal_analog_current(void)  { return 512; }   // ACS712 零点 2.5V ≈ adc 512 → 0.0A
+// ---- 三路模拟量：按物理量经**传感器模型**换算成 ADC（#23.1）----
+// 这里是"传感器怎么把物理量变成电压"，固件侧的 calibration.h 是"ADC 怎么变回物理量"，
+// 两者是互逆的两套实现——所以标定公式写错时，这条链会给出错误的读数（可被端到端测出来）。
+static float g_phys_voltage = 24.0f;   // V
+static float g_phys_current = 0.0f;    // A
+static float g_phys_temp = 30.0f;      // ℃
+
+void hal_set_physical(float voltage_v, float current_a, float temp_c) {
+  g_phys_voltage = voltage_v;
+  g_phys_current = current_a;
+  g_phys_temp = temp_c;
+}
+
+// 30K/4.7K 分压：V_adc = V_bat × 4.7/(30+4.7)
+static int adc_from_voltage(float v) {
+  float vadc = v * 4.7f / 34.7f;
+  int adc = (int)(vadc / 5.0f * 1023.0f + 0.5f);
+  return adc < 0 ? 0 : (adc > 1023 ? 1023 : adc);
+}
+
+// ACS712-30A：V_out = 2.5V + 0.066V/A
+static int adc_from_current(float a) {
+  float vout = 2.5f + 0.066f * a;
+  int adc = (int)(vout / 5.0f * 1023.0f + 0.5f);
+  return adc < 0 ? 0 : (adc > 1023 ? 1023 : adc);
+}
+
+// 10K 上拉 + 10K NTC(B=3950)：R_ntc = R25 × exp(β × (1/T − 1/298.15))，
+// V_adc = 5V × R_ntc / (10K + R_ntc)
+static int adc_from_temp(float t_c) {
+  float t_k = t_c + 273.15f;
+  float r = 10.0f * expf(3950.0f * (1.0f / t_k - 1.0f / 298.15f));   // kΩ
+  float vadc = 5.0f * r / (10.0f + r);
+  int adc = (int)(vadc / 5.0f * 1023.0f + 0.5f);
+  return adc < 0 ? 0 : (adc > 1023 ? 1023 : adc);
+}
+
+int hal_analog_voltage(void)  { return adc_from_voltage(g_phys_voltage); }
+int hal_analog_temp(void)     { return adc_from_temp(g_phys_temp); }
+int hal_analog_current(void)  { return adc_from_current(g_phys_current); }
 
 // ---- 输出：打印到 stderr（不污染 stdout 协议流）----
 void hal_set_motor(int pwm) { fprintf(stderr, "[SIM] motor PWM=%d\n", pwm); }

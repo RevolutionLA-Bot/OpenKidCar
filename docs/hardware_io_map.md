@@ -74,7 +74,7 @@
 | A4 NTC | 10K 上拉/分压 + 0.1µF | NTC 靠近电池仓，线用双绞。**10K NTC（B=3950K）+ 10K 上拉到 5V：ADC 随温度升高而下降**，固件用 β 公式换算（`cal::temp_c`），勿按"ADC 越大越热"线性换算 |
 | A5 电流 | 霍尔输出串 1K + 并 0.1µF + 5.1V 钳位 | ACS712 类 5V 供电，**零点约 2.5V、灵敏度约 66mV/A（30A 型号）**；固件按 `I=(V-2.5V)/0.066` 换算并把负值截零（`cal::current_x10`） |
 
-- 已做成独立 KiCad 模块：[传感器保护板 v0.1](../hardware/circuit/README.md)（100×70 mm，DRC 0 违例）。
+- 已做成独立 KiCad 模块：[传感器保护板 v0.1](../hardware/circuit/README.md)（100×70 mm，DRC 0 error 级违例（另有 `lib_footprint_mismatch` warning，见各板 `manufacturing/drc.rpt`））。
 - 所有模拟地回到 Arduino GND 单点，避免电机大电流在地线上产生压降。
 - 传感器线远离电机/电调动力线，必要时用屏蔽线，屏蔽层单端接地。
 
@@ -115,7 +115,7 @@ GPIO15 (RXD) ◄────── 电平转换 ◄─ D18 (TX1)
 
 - 通信方式：UART 串口，波特率 115200
 - 协议定义：见 [communication_protocol.md](communication_protocol.md)
-- ⚠️ **电平转换**：Arduino(5V) → 树莓派(3.3V) 方向必须经双向电平转换模块，否则烧毁树莓派 GPIO。可选用 [UART 电平转换模块 v0.1](../hardware/circuit/README.md)（TXS0102DCT，已做 DRC 0 违例 PCB）。
+- ⚠️ **电平转换**：Arduino(5V) → 树莓派(3.3V) 方向必须经双向电平转换模块，否则烧毁树莓派 GPIO。可选用 [UART 电平转换模块 v0.1](../hardware/circuit/README.md)（TXS0102DCT，已做 DRC 0 error 级违例（另有 `lib_footprint_mismatch` warning，见各板 `manufacturing/drc.rpt`） PCB）。
 - **共地**：树莓派 GND、电平转换 GND、Arduino GND 必须共地；只用 DC-DC 5V 供电，不通过 USB 互连供电。
 - **走线**：TX/RX 与 GND 用双绞线，远离电机/电调动力线；必要时用屏蔽线，屏蔽层仅在树莓派端接地。
 - **调试串口**：Serial1 只跑协议帧，调试日志走 Serial0（USB）。

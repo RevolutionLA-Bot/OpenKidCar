@@ -767,6 +767,14 @@ bool test_failsafe_now(void) {
   return failsafe_active(g_link_ok, hal_millis(), g_last_cmd_ms);
 }
 void test_seq_reset(void) { g_seq_seen = false; g_last_seq = 0; }
+// 整条链：HAL 模拟量 → 标定 → 保护判定（#23.1）
+int test_read_voltage_x10(void) { return adc_to_voltage_x10(); }
+int test_read_current_x10(void) { return adc_to_current_x10(); }
+int test_read_temp(void) { return adc_to_temp(); }
+uint8_t test_protection_from_hal(unsigned long now_ms) {
+  return protection::evaluate(g_prot, now_ms, adc_to_voltage_x10(),
+                              adc_to_current_x10(), adc_to_temp(), sensors_ok());
+}
 void test_reset(void) { g_gear = DEFAULT_GEAR; g_light = false; g_mute = 0;
   g_steer = 90; g_strip_mode = 0; g_brake = false; g_ebrk = false; g_horn = false;
   g_link_ok = false; g_last_cmd_ms = 0; g_line_len = 0; g_line_start_ms = 0;

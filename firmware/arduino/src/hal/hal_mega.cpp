@@ -216,6 +216,9 @@ int hal_read_speed_kph(void) {
 // 真实硬件不支持轮速覆盖（测试/调试用接口，保留以对齐 HAL 声明）
 void hal_set_speed_override(int kph) { (void)kph; }
 
+// 真实硬件的三路模拟量来自实际传感器，不支持注入
+void hal_set_physical(float v, float i, float t) { (void)v; (void)i; (void)t; }
+
 // ---- 档位掉电保持（EEPROM：1 字节魔数 + 1 字节档位编码）----
 static const int EEPROM_GEAR_ADDR = 0;
 static const uint8_t EEPROM_GEAR_MAGIC = 0xA5;

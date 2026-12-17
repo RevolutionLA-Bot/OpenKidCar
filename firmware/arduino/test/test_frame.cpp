@@ -57,6 +57,10 @@ bool test_failsafe_now(void);
 void test_boot(void);
 void test_loop_once(void);
 void test_seq_reset(void);
+int test_read_voltage_x10(void);
+int test_read_current_x10(void);
+int test_read_temp(void);
+uint8_t test_protection_from_hal(unsigned long now_ms);
 void test_reset(void);
 }
 
@@ -859,6 +863,46 @@ void test_replayed_ping_does_not_feed_watchdog(void) {
   TEST_ASSERT_TRUE(test_link_ok());
 }
 
+
+// ============================================================
+// #23.1 物理量 → 传感器 ADC → 固件标定 → 保护判定，整条链跑一遍
+// （直接写故障位测不到 #12/#13 那类"公式写错"）
+// ============================================================
+void test_physical_to_reading_end_to_end(void) {
+  hal_set_physical(24.0f, 0.0f, 25.0f);
+  TEST_ASSERT_INT_WITHIN(2, 240, test_read_voltage_x10());   // 24.0V
+  TEST_ASSERT_INT_WITHIN(2, 0, test_read_current_x10());     // 0.0A（零点已扣）
+  TEST_ASSERT_INT_WITHIN(3, 25, test_read_temp());           // 25℃
+
+  hal_set_physical(24.0f, 28.0f, 75.0f);
+  TEST_ASSERT_INT_WITHIN(5, 280, test_read_current_x10());   // 28.0A
+  TEST_ASSERT_INT_WITHIN(3, 75, test_read_temp());           // 75℃
+}
+
+void test_protection_from_hal_trips_on_physical_values(void) {
+  // 75℃ 的物理量必须真的触发过温（用旧的错误公式会算成 13℃）
+  test_protection_reset();
+  hal_set_physical(24.0f, 0.0f, 75.0f);
+  TEST_ASSERT_EQUAL_INT(0, test_protection_from_hal(1000));
+  TEST_ASSERT_EQUAL_INT(0, test_protection_from_hal(1010));
+  TEST_ASSERT_BITS_HIGH(protection::OVERTEMP, test_protection_from_hal(1030));
+
+  // 28A 的物理量必须真的触发过流（旧公式会算成 26.1A）
+  test_protection_reset();
+  hal_set_physical(24.0f, 28.0f, 25.0f);
+  TEST_ASSERT_EQUAL_INT(0, test_protection_from_hal(2000));   // 30ms 确认窗内不锁存
+  TEST_ASSERT_BITS_HIGH(protection::OVERCURRENT, test_protection_from_hal(2030));
+
+  // 20V 的物理量必须真的触发低压
+  test_protection_reset();
+  hal_set_physical(20.0f, 0.0f, 25.0f);
+  TEST_ASSERT_EQUAL_INT(0, test_protection_from_hal(3000));
+  TEST_ASSERT_BITS_HIGH(protection::LOW_VOLTAGE, test_protection_from_hal(3030));
+
+  hal_set_physical(24.0f, 0.0f, 25.0f);   // 复位
+  test_protection_reset();
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_crc8_known_value);
@@ -918,6 +962,8 @@ int main(void) {
   RUN_TEST(test_glued_frames_resync);
   RUN_TEST(test_partial_frame_times_out);
   RUN_TEST(test_128_byte_frame_accepted);
+  RUN_TEST(test_physical_to_reading_end_to_end);
+  RUN_TEST(test_protection_from_hal_trips_on_physical_values);
   RUN_TEST(test_replay_is_rejected);
   RUN_TEST(test_replayed_ping_does_not_feed_watchdog);
   RUN_TEST(test_watchdog_enabled_by_init);

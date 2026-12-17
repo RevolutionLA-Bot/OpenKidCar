@@ -88,7 +88,7 @@
 - 纯无源通孔板：J1 1×16 MegaIO + J2 按键 1×7 + J3 ESC 1×2 + J4 舵机 1×3（台架）+ J5 灯光 1×6 + J6 灯带 1×2。
 - 顶层直接扇出；底层 +5V 与 GND 铺铜；无有源器件、无大电流路径。
 - 原理图 PDF：[`OpenKidCar_IOBreakout_schematic.pdf`](OpenKidCar_IOBreakout_schematic.pdf)；BOM：[`OpenKidCar_IOBreakout_BOM.csv`](OpenKidCar_IOBreakout_BOM.csv)。
-- PCB 100×80 mm，**DRC 0 违例**，ERC 0 错误。
+- PCB 100×80 mm，**DRC：0 error 级违例 / 0 未连接 / 0 原理图不一致**（另有 `lib_footprint_mismatch` warning，是板内封装与库副本不一致，main 上未改动的板子同样有，不影响制造），ERC 0 错误。
 
 
 ---
@@ -106,4 +106,4 @@
 - D1 1N4007 为接触器线圈续流；急停硬件链路不经过 MCU。
 - **30A 主回路不经过本板**；主回路仍用板外 12AWG、30A 慢断保险与接触器主触点。
 - 原理图 PDF：[`OpenKidCar_SafetyBoard_schematic.pdf`](OpenKidCar_SafetyBoard_schematic.pdf)；BOM：[`OpenKidCar_SafetyBoard_BOM.csv`](OpenKidCar_SafetyBoard_BOM.csv)。
-- PCB 70×50 mm，**DRC 0 违例**，ERC 0 错误。
+- PCB 70×50 mm，**DRC：0 error 级违例 / 0 未连接 / 0 原理图不一致**（另有 `lib_footprint_mismatch` warning，是板内封装与库副本不一致，main 上未改动的板子同样有，不影响制造），ERC 0 错误。

@@ -69,6 +69,12 @@ void hal_watchdog_reset(void);
 bool hal_watchdog_enabled(void);
 unsigned long hal_watchdog_resets(void);
 
+// ---- 测试/调试用：按物理量设置三路模拟传感器（仿真 HAL 用传感器模型换算成 ADC）----
+// 电压(V) / 电流(A) / 温度(℃)。真实硬件（hal_mega）为无效果。
+// 目的：让"物理量 → 传感器 ADC → 固件标定 → 保护判定"整条链在仿真里真的跑一遍（#23.1），
+// 而不是直接写故障位——直接写故障位测不到 #12/#13 那类"公式写错"。
+void hal_set_physical(float voltage_v, float current_a, float temp_c);
+
 // ---- 测试/调试用：轮速覆盖 ----
 // kph >= 0 时 hal_read_speed_kph() 返回该值；传负值取消覆盖。
 // 真实硬件（hal_mega）不支持覆盖，调用为无效果；单测靠它构造"行进中换档"场景。

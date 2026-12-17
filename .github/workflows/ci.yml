@@ -72,7 +72,7 @@ jobs:
           python-version: "3.12"
       - name: 安装依赖
         working-directory: software/raspberry_pi
-        run: pip install aiohttp pyserial
+        run: pip install aiohttp pyserial numpy
       - name: 起数字孪生后端（开发模式免密码）
         working-directory: software/raspberry_pi
         run: |
@@ -85,6 +85,18 @@ jobs:
       - name: 双端 WS 链路自测
         working-directory: software/raspberry_pi
         run: python tools/test_ws_link.py 8000 8001
+      - name: 家长端功能自测
+        working-directory: software/raspberry_pi
+        run: python tools/test_parent_features.py
+      - name: 倒车链路自测
+        working-directory: software/raspberry_pi
+        run: python tools/test_reverse.py
+      - name: MCP 工具链路自测（真实 tools/call 处理路径）
+        working-directory: software/raspberry_pi
+        run: python tools/test_xiaozhi_mcp.py
+      - name: 冒烟（自起服务）
+        working-directory: software/raspberry_pi
+        run: python tools/smoke_twin.py
 
   # BOM 与托盘核对（issue #22）：删掉一行 BOM 或挪一个孔位都必须让 CI 红
   bom:

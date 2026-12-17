@@ -47,8 +47,25 @@ def pump_until_fault(sim, brain, bits, timeout=2.0):
 
 
 class TestSimFaultInjection(unittest.TestCase):
+    def test_physical_injection_runs_the_protection_logic(self):
+        """按物理量注入：保护判定自己跑出故障位（不是直接写位，#23.1）。"""
+        sim, brain = make_pair()
+        cases = [
+            ({"voltage_v": 20.0}, 1),          # 低压
+            ({"current_a": 28.0}, 2),          # 过流
+            ({"temp_c": 75.0}, 4),             # 过温
+        ]
+        for kwargs, bits in cases:
+            sim.inject_physical(**kwargs)
+            pump_until_fault(sim, brain, bits)
+        # 边界：刚好不越界不置位
+        sim.inject_physical(voltage_v=21.5, current_a=27.9, temp_c=74.9)
+        self.assertEqual(sim.fault, 0)
+        sim.clear_faults()
+        pump_until_fault(sim, brain, 0)
+
     def test_fault_bits_reach_the_brain(self):
-        """fault=1/2/4 必须真的出现在 STAT 第 8 字段里。"""
+        """直接写位仍然要能传到 STAT（测的是"位能不能传到前端"，不是判定）。"""
         sim, brain = make_pair()
         for bits in (1, 2, 4):
             sim.inject_fault(bits)
