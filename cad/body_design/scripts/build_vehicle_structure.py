@@ -163,15 +163,29 @@ box("SteerColumnSupport", 30, 40, z_col - (L.RAIL_Z + L.RAIL), xz - 15, -20,
 # ================= 4. 座椅（座垫 + 靠背 + 滑轨 + 立柱）=================
 box("SeatBase", L.SEAT_X1 - L.SEAT_X0, 2 * L.SEAT_HALF_Y, L.SEAT_T,
     L.SEAT_X0, -L.SEAT_HALF_Y, L.SEAT_Z, "seat")
-box("SeatBack", L.BACK_X1 - L.BACK_X0, 2 * L.SEAT_HALF_Y, L.BACK_TOP_Z - L.SEAT_Z,
-    L.BACK_X0, -L.SEAT_HALF_Y, L.SEAT_Z, "seat")
+# 靠背：下宽上窄的棱面桶椅背（底部 245..285 × ±165，顶部 252..285 × ±120）
+add("SeatBack", Part.makeLoft([
+    Part.makePolygon([Vector(L.BACK_X0, -L.SEAT_HALF_Y, L.SEAT_Z), Vector(L.BACK_X1, -L.SEAT_HALF_Y, L.SEAT_Z),
+                      Vector(L.BACK_X1, L.SEAT_HALF_Y, L.SEAT_Z), Vector(L.BACK_X0, L.SEAT_HALF_Y, L.SEAT_Z),
+                      Vector(L.BACK_X0, -L.SEAT_HALF_Y, L.SEAT_Z)]),
+    Part.makePolygon([Vector(L.BACK_X0 + 7, -120.0, L.BACK_TOP_Z), Vector(L.BACK_X1, -120.0, L.BACK_TOP_Z),
+                      Vector(L.BACK_X1, 120.0, L.BACK_TOP_Z), Vector(L.BACK_X0 + 7, 120.0, L.BACK_TOP_Z),
+                      Vector(L.BACK_X0 + 7, -120.0, L.BACK_TOP_Z)]),
+], True, True), "seat")
 for side, st in ((1, "L"), (-1, "R")):
     box(f"SeatSlide_{st}", L.SEAT_X1 - L.SEAT_X0, 30, 12,
         L.SEAT_X0, side * 120 - 15, L.SEAT_Z - 12, "seat")
     box(f"SeatPost_{st}", L.RAIL, L.RAIL, L.SEAT_Z - 12 - (L.RAIL_Z + L.RAIL),
         L.SEAT_POST_X, side * L.RAIL_Y - L.RAIL / 2, L.RAIL_Z + L.RAIL, "seat")
 # 桶椅造型：座垫侧翼、靠背侧翼、头枕、四点式安全带织带
-box("SeatHeadrest", 50, 140, 60, 240, -70, L.BACK_TOP_Z, "seat")
+add("SeatHeadrest", Part.makeLoft([
+    Part.makePolygon([Vector(248, -70, L.BACK_TOP_Z), Vector(290, -70, L.BACK_TOP_Z),
+                      Vector(290, 70, L.BACK_TOP_Z), Vector(248, 70, L.BACK_TOP_Z),
+                      Vector(248, -70, L.BACK_TOP_Z)]),
+    Part.makePolygon([Vector(248, -50, L.BACK_TOP_Z + 66), Vector(288, -50, L.BACK_TOP_Z + 66),
+                      Vector(288, 50, L.BACK_TOP_Z + 66), Vector(248, 50, L.BACK_TOP_Z + 66),
+                      Vector(248, -50, L.BACK_TOP_Z + 66)]),
+], True, True), "seat")
 for side, st in ((1, "L"), (-1, "R")):
     box(f"SeatBolsterBase_{st}", 250, 28, 62, 295, side_y0(side, 122, 150), L.SEAT_Z + L.SEAT_T, "seat")
     box(f"SeatBolsterBack_{st}", 30, 30, 250, L.BACK_X1, side_y0(side, 118, 148), 430, "seat")
@@ -304,104 +318,296 @@ box("DashScreenBezel", 10, 78, 50, 760, -39, L.DASH_Z + 70, "dash")
 box("DashScreen", 4, 64, 36, 756, -32, L.DASH_Z + 77, "dash")
 
 # ================= 12. 外观概念层（非承重，参考 media/宣传物料/ 红金效果图）=================
+# 设计语言：棱面战机/超跑——硬折线、金边饰条、自发光灯带；全部由平面多边形直纹放样/挤出构成，
+# 不用 B 样条（避免样条过冲造成的鼓包/褶皱高光）。
 import math
 
 
+def prism_xz(pts_xz, y0, y1):
+    """XZ 平面多边形沿 Y 挤出（y0 < y1）。"""
+    w = Part.makePolygon([Vector(x, y0, z) for x, z in pts_xz] +
+                         [Vector(pts_xz[0][0], y0, pts_xz[0][1])])
+    return Part.Face(w).extrude(Vector(0, y1 - y0, 0))
+
+
+def prism_xy(pts_xy, z0, z1):
+    w = Part.makePolygon([Vector(x, y, z0) for x, y in pts_xy] +
+                         [Vector(pts_xy[0][0], pts_xy[0][1], z0)])
+    return Part.Face(w).extrude(Vector(0, 0, z1 - z0))
+
+
+def prism_yz(pts_yz, x0, x1):
+    w = Part.makePolygon([Vector(x0, y, z) for y, z in pts_yz] +
+                         [Vector(x0, pts_yz[0][0], pts_yz[0][1])])
+    return Part.Face(w).extrude(Vector(x1 - x0, 0, 0))
+
+
 def loft_x(stations):
-    """沿 X 放样的闭合截面：[(x, y_half_bottom, z_bottom, y_half_top, z_top), ...]。"""
-    wires = []
-    for x, wb, zb, wt, zt in stations:
-        pts = [(-wb, zb), (wb, zb), (wt, zt), (-wt, zt)]
-        wires.append(Part.makePolygon([Vector(x, y, z) for y, z in pts] +
-                                      [Vector(x, pts[0][0], pts[0][1])]))
-    return Part.makeLoft(wires, True, False)   # 过截面的光滑 B 样条曲面
+    """沿 X 直纹放样：每站 (x, [(y, z), ...]) 闭合多边形截面 → 棱面壳体。"""
+    wires = [Part.makePolygon([Vector(x, y, z) for y, z in pts] +
+                              [Vector(x, pts[0][0], pts[0][1])]) for x, pts in stations]
+    return Part.makeLoft(wires, True, True)
 
 
-# 前鼻锥罩（11 段截面逼近曲面，盖住电控仓上方底 ≥330 留 10mm；前伸到 x=1240）
-_NOSE_SECS = [
-    (L.NOSE_X0, 172, 318, 152, 452),
-    (870.0, 160, 332, 146, 462),
-    (980.0, 146, 336, 122, 432),
-    (1118.0, 118, 330, 92, 388),
-    (1150.0, 102, 288, 76, 346),
-    (1200.0, 62, 236, 48, 286),
-    (L.NOSE_X1, 26, 186, 16, 226),
+def loft_y(sections):
+    wires = [Part.makePolygon([Vector(x, y, z) for x, z in pts] +
+                              [Vector(pts[0][0], y, pts[0][1])]) for y, pts in sections]
+    return Part.makeLoft(wires, True, True)
+
+
+def face_strip(sections, f0, f1, ref, out_n=2.2, in_n=1.5):
+    """折面 A→B 上的凸起饰条（灯带/金边）：sections = [(x, ay, az, by, bz), ...]，
+    ref 为实体内部参考点（定外法线方向）。"""
+    st = []
+    for x, ay, az, by, bz in sections:
+        dy, dz = by - ay, bz - az
+        ln = math.hypot(dy, dz)
+        ny, nz = dz / ln, -dy / ln
+        if ny * ((ay + by) / 2 - ref[0]) + nz * ((az + bz) / 2 - ref[1]) < 0:
+            ny, nz = -ny, -nz
+        pa = (ay + dy * f0, az + dz * f0)
+        pb = (ay + dy * f1, az + dz * f1)
+        st.append((x, [(pa[0] - ny * in_n, pa[1] - nz * in_n), (pb[0] - ny * in_n, pb[1] - nz * in_n),
+                       (pb[0] + ny * out_n, pb[1] + nz * out_n), (pa[0] + ny * out_n, pa[1] + nz * out_n)]))
+    return loft_x(st)
+
+
+def bar_yz(y0, z0, y1, z1, thick, x0, x1):
+    """YZ 平面内 (y0,z0)→(y1,z1) 的斜条，沿 X 挤出。"""
+    dy, dz = y1 - y0, z1 - z0
+    ln = math.hypot(dy, dz)
+    ny, nz = -dz / ln * thick / 2, dy / ln * thick / 2
+    return prism_yz([(y0 + ny, z0 + nz), (y1 + ny, z1 + nz), (y1 - ny, z1 - nz), (y0 - ny, z0 - nz)], x0, x1)
+
+
+def oct_pts(cx, cy, ax, ay, ch):
+    return [(cx - ax + ch, cy - ay), (cx + ax - ch, cy - ay), (cx + ax, cy - ay + ch),
+            (cx + ax, cy + ay - ch), (cx + ax - ch, cy + ay), (cx - ax + ch, cy + ay),
+            (cx - ax, cy + ay - ch), (cx - ax, cy - ay + ch)]
+
+
+# ---- 12.1 前鼻锥（7 点棱面截面：脊顶 → 肩折线 → 舷折线 → 底；前尖低趴）----
+_NOSE = [   # x, 半宽 w, 舷高 zc, 肩半宽 ys, 肩高 zs, 脊高 zt, 底半宽 wb, 底高 zb
+    (800.0, 176.0, 404.0, 106.0, 442.0, 472.0, 132.0, 330.0),
+    (870.0, 170.0, 384.0, 102.0, 432.0, 460.0, 126.0, 324.0),
+    (980.0, 158.0, 352.0, 94.0, 402.0, 426.0, 116.0, 324.0),
+    (1080.0, 142.0, 312.0, 84.0, 356.0, 380.0, 104.0, 324.0),
+    (1120.0, 132.0, 292.0, 78.0, 332.0, 354.0, 98.0, 322.0),
+    (1160.0, 118.0, 262.0, 68.0, 296.0, 314.0, 86.0, 232.0),
+    (1200.0, 98.0, 230.0, 56.0, 258.0, 270.0, 68.0, 214.0),
+    (1232.0, 70.0, 204.0, 40.0, 226.0, 236.0, 46.0, 188.0),
+    (1252.0, 34.0, 188.0, 20.0, 200.0, 206.0, 22.0, 172.0),
 ]
-add("ShellNose", loft_x(_NOSE_SECS), "shell")
-# 鼻锥金色中脊条（贴着鼻锥顶面曲线）
-add("ShellNoseStripe", loft_x([(x, 16, zt - 3, 16, zt + 5) for x, _wb, _zb, _wt, zt in _NOSE_SECS]), "shell")
-# 前铲（金色/黑底，x 1150..1245，z 148..160）
-_sx0, _sx1, _sy = L.SPLITTER
-box("ShellSplitter", _sx1 - _sx0, 2 * _sy, 12, _sx0, -_sy, 148, "shell")
-# 前大灯（自发光灯条，贴在鼻锥前侧两翼）
-for side, st in ((1, "L"), (-1, "R")):
-    box(f"ShellHeadLight_{st}", 64, 30, 12, 1162, side_y0(side, 58, 88), 236, "shell")
-# 前鼻锥支座：落在电控仓托板（x 865..895）顶面 z=156 → 鼻锥底面 330
-for side, st in ((1, "L"), (-1, "R")):
-    box(f"ShellNoseMount_{st}", 16, 16, 335 - 156, 879,
-        side_y0(side, 200, 216), 156, "shell")
 
-# 侧箱（放样，左侧 + 镜像右侧）+ 侧蓝色灯带 + 支座
-_pod_l = None
-_wires = []
-for x, y0, y1, z0, z1 in L.POD_SECTIONS:
-    pts = [(y0, z0), (y1, z0), (y1, z1), (y0, z1)]
-    _wires.append(Part.makePolygon([Vector(x, y, z) for y, z in pts] +
-                                   [Vector(x, pts[0][0], pts[0][1])]))
-_pod_l = Part.makeLoft(_wires, True, False)   # 光滑样条放样
+
+def _nose_at(x):
+    for i in range(len(_NOSE) - 1):
+        a, b = _NOSE[i], _NOSE[i + 1]
+        if a[0] <= x <= b[0]:
+            t = (x - a[0]) / (b[0] - a[0])
+            return [a[k] + (b[k] - a[k]) * t for k in range(1, 8)]
+    raise ValueError("nose x out of range: %s" % x)
+
+
+def _nose_poly(w, zc, ys, zs, zt, wb, zb):
+    return [(0.0, zt), (ys, zs), (w, zc), (wb, zb), (-wb, zb), (-w, zc), (-ys, zs)]
+
+
+add("ShellNose", loft_x([(x, _nose_poly(w, zc, ys, zs, zt, wb, zb))
+                         for x, w, zc, ys, zs, zt, wb, zb in _NOSE]), "shell")
+# 金色中脊条 + 机盖两条金色 V 饰条（沿肩折线）
+add("ShellNoseStripe", loft_x([(x, [(-9.0, zt - 2.0), (9.0, zt - 2.0), (9.0, zt + 2.5), (-9.0, zt + 2.5)])
+                               for x, _w, _zc, _ys, _zs, zt, _wb, _zb in _NOSE]), "shell")
+_hood = []
+for x, w, zc, ys, zs, zt, wb, zb in _NOSE:
+    _hood.append((x, [(0.40 * ys, zt - 0.60 * (zt - zs) - 1.5), (0.62 * ys, zt - 0.38 * (zt - zs) - 1.5),
+                      (0.62 * ys, zt - 0.38 * (zt - zs) + 2.0), (0.40 * ys, zt - 0.60 * (zt - zs) + 2.0)]))
+_hood_s = loft_x(_hood)
+add("ShellHoodTrim_L", _hood_s, "shell")
+add("ShellHoodTrim_R", _hood_s.mirror(Vector(0, 0, 0), Vector(0, 1, 0)), "shell")
+# 前大灯：鼻锥前段两侧折面上的斜切发光灯带
+_hl_secs = []
+for x in (1146.0, 1172.0, 1198.0, 1220.0):
+    w, zc, ys, zs, _zt, _wb, _zb = _nose_at(x)
+    _hl_secs.append((x, ys, zs, w, zc))
+_hl_s = face_strip(_hl_secs, 0.34, 0.74, ref=(0.0, 250.0), out_n=2.6, in_n=1.5)
+add("ShellHeadLight_L", _hl_s, "shell")
+add("ShellHeadLight_R", _hl_s.mirror(Vector(0, 0, 0), Vector(0, 1, 0)), "shell")
+# 前铲：金色外沿 + 黑色内板（箭头形，前尖 = SPLITTER x1）
+_sx0, _sx1, _sy = L.SPLITTER
+add("ShellSplitterTrim", prism_xy([(_sx0 + 2, _sy), (_sx0 + 77, _sy), (_sx1 - 16, 130.0), (_sx1, 0.0),
+                                   (_sx1 - 16, -130.0), (_sx0 + 77, -_sy), (_sx0 + 2, -_sy)], 148, 161), "shell")
+add("ShellSplitter", prism_xy([(_sx0 + 14, _sy - 22), (_sx0 + 70, _sy - 20), (_sx1 - 30, 120.0), (_sx1 - 16, 0.0),
+                               (_sx1 - 30, -120.0), (_sx0 + 70, -(_sy - 20)), (_sx0 + 14, -(_sy - 22))], 148, 164), "shell")
+# 前后防撞梁护套（棱面红壳，内腔比防撞梁大 2mm，开口朝车体，不碰梁）
+add("ShellBumperFront", prism_xz([(1161.0, 165.0), (1206.0, 165.0), (1216.0, 190.0), (1204.0, 216.0),
+                                  (1161.0, 216.0)], -318, 318).cut(
+    Part.makeBox(44, 624, 44, Vector(1159.0, -312.0, 168.0))), "shell")
+add("ShellBumperRear", prism_xz([(-160.0, 165.0), (-206.0, 165.0), (-216.0, 190.0), (-204.0, 216.0),
+                                 (-160.0, 216.0)], -318, 318).cut(
+    Part.makeBox(46, 624, 44, Vector(-205.0, -312.0, 168.0))), "shell")
+box("ShellBumperFrontTrim", 7, 520, 8, 1212.0, -260.0, 186.0, "shell")
+box("ShellBumperRearTrim", 7, 520, 8, -219.0, -260.0, 186.0, "shell")
+# 鼻锥两侧金色小翼（canard）
+_can = prism_xy([(1136.0, 112.0), (1184.0, 100.0), (1160.0, 196.0), (1122.0, 192.0)], 250, 262)
+add("ShellCanard_L", _can, "shell")
+add("ShellCanard_R", _can.mirror(Vector(0, 0, 0), Vector(0, 1, 0)), "shell")
+# 前鼻锥支座：落在电控仓托板（x 865..895）顶面 z=156 → 鼻锥底
+for side, st in ((1, "L"), (-1, "R")):
+    box(f"ShellNoseMount_{st}", 16, 16, 335 - 156, 879, side_y0(side, 200, 216), 156, "shell")
+
+# ---- 12.2 侧箱（5 点棱面截面：内壁 y=250 → 下外折 → 中折(最宽) → 上折 → 顶面）----
+def _pod_poly(yob, yow, zm, yot, zt, zb):
+    return [(250.0, zb), (yob, zb), (yow, zm), (yot, zt), (250.0, zt)]
+
+
+def _pod_at(x):
+    P = L.POD_SECTIONS
+    for i in range(len(P) - 1):
+        a, b = P[i], P[i + 1]
+        if a[0] <= x <= b[0]:
+            t = (x - a[0]) / (b[0] - a[0])
+            return [a[k] + (b[k] - a[k]) * t for k in range(1, 7)]
+    raise ValueError("pod x out of range: %s" % x)
+
+
+_pod_l = loft_x([(x, _pod_poly(yob, yow, zm, yot, zt, zb))
+                 for x, yob, yow, zm, yot, zt, zb in L.POD_SECTIONS])
 add("ShellSidePod_L", _pod_l, "shell")
 add("ShellSidePod_R", _pod_l.mirror(Vector(0, 0, 0), Vector(0, 1, 0)), "shell")
+# 顶缘金饰条 + 下缘金饰条
+_pt_s = loft_x([(x, [(yot - 16.0, zt - 1.5), (yot, zt - 1.5), (yot, zt + 2.2), (yot - 16.0, zt + 2.2)])
+                for x, _yob, _yow, _zm, yot, zt, _zb in L.POD_SECTIONS])
+_pl_s = face_strip([(x, yob, zb, yow, zm) for x, yob, yow, zm, _yot, _zt, zb in L.POD_SECTIONS],
+                   0.02, 0.16, ref=(250.0, 200.0), out_n=2.2, in_n=1.5)
+for nm, shp in (("ShellPodTrimTop", _pt_s), ("ShellPodTrimLo", _pl_s)):
+    add(nm + "_L", shp, "shell")
+    add(nm + "_R", shp.mirror(Vector(0, 0, 0), Vector(0, 1, 0)), "shell")
+# 侧蓝色斜灯带（上外折面）
+_led_secs = []
+for x in (490.0, 540.0, 600.0, 670.0):
+    yob, yow, zm, yot, zt, zb = _pod_at(x)
+    _led_secs.append((x, yow, zm, yot, zt))
+_led_s = face_strip(_led_secs, 0.10, 0.44, ref=(250.0, 300.0), out_n=2.2, in_n=1.2)
+add("ShellSideLed_L", _led_s, "shell")
+add("ShellSideLed_R", _led_s.mirror(Vector(0, 0, 0), Vector(0, 1, 0)), "shell")
+# 侧箱前进气口（深色）+ 支座
 for side, st in ((1, "L"), (-1, "R")):
-    box(f"ShellSideLed_{st}", 160, 8, 12, 540, side_y0(side, 359, 367), 296, "shell")
+    box(f"ShellPodIntake_{st}", 7, 36, 36, 296, side_y0(side, 262, 298), 180, "shell")
     box(f"ShellPodMount_{st}", 30, 46, 10, 470, side_y0(side, 240, 286), L.RAIL_Z + L.RAIL, "shell")
 
-# 挡泥板（半环：外柱 − 内柱，再切掉 z<190）
+# ---- 12.3 挡泥板：棱面拱（5 段折线拱）；红壳 + 顶缘金线 + 外侧金线 ----
+def fender_arch(wx, r0, r1, y0, y1):
+    ang = (15.0, 50.0, 90.0, 130.0, 165.0)
+    outer = [(wx + r1 * math.cos(math.radians(a)), L.WHEEL_R + r1 * math.sin(math.radians(a))) for a in ang]
+    inner = [(wx + r0 * math.cos(math.radians(a)), L.WHEEL_R + r0 * math.sin(math.radians(a))) for a in ang]
+    return prism_xz(outer + inner[::-1], y0, y1)
+
+
 for tag, wx, r_in, r_out in (("Front", L.FRONT_AXLE_X, *L.FENDER_FRONT),
                              ("Rear", L.REAR_AXLE_X, *L.FENDER_REAR)):
     for side, st in ((1, "L"), (-1, "R")):
-        y0 = side * L.TRACK / 2 - 44
-        outer = Part.makeCylinder(r_out, 88, Vector(wx, y0, L.WHEEL_R), Vector(0, 1, 0))
-        inner = Part.makeCylinder(r_in, 88, Vector(wx, y0, L.WHEEL_R), Vector(0, 1, 0))
-        keep = Part.makeBox(2 * r_out + 20, 88, r_out + 20,
-                            Vector(wx - r_out - 10, y0, L.FENDER_CUT_Z))
-        add(f"ShellFender_{tag}_{st}", outer.cut(inner).common(keep), "shell")
+        y_in = side * L.TRACK / 2 - 44.0
+        y_out = y_in + 88.0
+        y_face0, y_face1 = (y_out - 3.0, y_out) if side > 0 else (y_in, y_in + 3.0)   # 外侧 3mm 金线
+        add(f"ShellFender_{tag}_{st}", fender_arch(wx, r_in, r_out, y_in, y_out), "shell")
+        add(f"ShellFenderEdge_{tag}_{st}", fender_arch(wx, r_out - 8.0, r_out, y_face0, y_face1), "shell")
 
-# 无人机停机坪（坐在头盔仓口 z=640 上）：红圆盘 + 白环 + 白色 "H"（干杯一号徽标）
+# ---- 12.4 后甲板：八边形停机坪平台（金边）+ 圆盘停机坪 + H 徽标 + 侧翼片 + 尾唇 ----
+add("ShellDeckFrame", prism_xy(oct_pts(45.0, 0.0, 158.0, 158.0, 52.0), 640, 666).cut(
+    Part.makeCylinder(142, 30, Vector(45.0, 0.0, 638), Vector(0, 0, 1))), "shell")
+add("ShellDeckTrim", prism_xy(oct_pts(45.0, 0.0, 158.0, 158.0, 52.0), 666, 670).cut(
+    prism_xy(oct_pts(45.0, 0.0, 142.0, 142.0, 46.0), 660, 680)), "shell")
+_wl = prism_xy([(-98.0, 158.0), (80.0, 158.0), (52.0, 222.0), (-72.0, 222.0)], 640, 656)
+add("ShellWinglet_L", _wl, "shell")
+add("ShellWinglet_R", _wl.mirror(Vector(0, 0, 0), Vector(0, 1, 0)), "shell")
+add("ShellRearLip", prism_xz([(-134.0, 640.0), (-112.0, 640.0), (-126.0, 694.0), (-140.0, 694.0)], -140, 140), "shell")
+add("ShellRearLipTrim", prism_xz([(-126.0, 694.0), (-140.0, 694.0), (-141.0, 699.0), (-127.0, 699.0)], -142, 142), "shell")
+# 无人机停机坪（坐在头盔仓口 z=640 上）：红盘 + 金环 + 白环 + 白色 "H"
 _px, _py = L.PAD_CENTER
-add("PadBase", Part.makeCylinder(L.PAD_R, 14, Vector(_px, _py, L.TRUNK_Z1), Vector(0, 0, 1)), "shell")
-add("PadRing", Part.makeCylinder(132, 6, Vector(_px, _py, 654), Vector(0, 0, 1)).cut(
-    Part.makeCylinder(110, 6, Vector(_px, _py, 654), Vector(0, 0, 1))), "shell")
-box("PadH_L", 14, 76, 6, _px - 35, -38, 654, "shell")
-box("PadH_R", 14, 76, 6, _px + 21, -38, 654, "shell")
-box("PadH_C", 42, 14, 6, _px - 21, -7, 654, "shell")
-
+add("PadBase", Part.makeCylinder(L.PAD_R, 16, Vector(_px, _py, L.TRUNK_Z1), Vector(0, 0, 1)), "shell")
+add("PadGoldRing", Part.makeCylinder(L.PAD_R, 6, Vector(_px, _py, 656), Vector(0, 0, 1)).cut(
+    Part.makeCylinder(118, 6, Vector(_px, _py, 656), Vector(0, 0, 1))), "shell")
+add("PadRing", Part.makeCylinder(110, 4, Vector(_px, _py, 656), Vector(0, 0, 1)).cut(
+    Part.makeCylinder(96, 4, Vector(_px, _py, 656), Vector(0, 0, 1))), "shell")
+box("PadH_L", 14, 76, 4, _px - 35, -38, 656, "shell")
+box("PadH_R", 14, 76, 4, _px + 21, -38, 656, "shell")
+box("PadH_C", 42, 14, 4, _px - 21, -7, 656, "shell")
 # 头盔 + 深色面罩（放在头盔仓内）
 add("Helmet", Part.makeSphere(L.HELMET_R, Vector(*L.HELMET_CENTER)), "shell")
 add("HelmetVisor", Part.makeSphere(L.HELMET_R + 2.0, Vector(*L.HELMET_CENTER)).common(
     Part.makeBox(100, 128, 68, Vector(L.HELMET_CENTER[0] + 10, -64, L.HELMET_CENTER[2] - 30))), "shell")
 
-# 双垂尾（放样楔形板，坐在头盔仓顶面 y 143..167）
-_fin_pts = [(-86.0, 640.0), (45.0, 640.0), (-55.0, 905.0), (-150.0, 872.0)]
+# ---- 12.5 头盔仓包覆（折面侧板/尾板 + 尾灯人字条 + 金条）----
+# 侧板：5 点折面沿 X 放样，在斜撑经过的 x 0..110 处收腰（y≤161 让开斜撑 y164..186），前后外鼓
 for side, st in ((1, "L"), (-1, "R")):
-    y0 = side_y0(side, 143.0, 167.0)
-    wire = Part.makePolygon([Vector(x, y0, z) for x, z in _fin_pts] +
-                            [Vector(_fin_pts[0][0], y0, _fin_pts[0][1])])
-    add(f"ShellFin_{st}", Part.Face(wire).extrude(Vector(0, 24, 0)), "shell")
+    def _sp(yo_b, yo_m, zm, yo_t, zt, zb=400.0):
+        return [(150.0, zb), (yo_b, zb), (yo_m, zm), (yo_t, zt), (150.0, zt + 10.0)]
+    _ts = loft_x([
+        (-102.0, _sp(162.0, 172.0, 520.0, 158.0, 640.0)),
+        (-30.0, _sp(168.0, 180.0, 540.0, 160.0, 648.0)),
+        (45.0, _sp(157.0, 161.0, 510.0, 157.0, 636.0)),
+        (100.0, _sp(157.0, 161.0, 520.0, 158.0, 642.0)),
+        (130.0, _sp(166.0, 176.0, 540.0, 162.0, 648.0)),
+        (190.0, _sp(160.0, 170.0, 520.0, 158.0, 636.0)),
+    ])
+    add(f"ShellTrunkSide_{st}", _ts if side > 0 else _ts.mirror(Vector(0, 0, 0), Vector(0, 1, 0)), "shell")
+add("ShellRearFascia", prism_yz([(-150.0, 392.0), (150.0, 392.0), (150.0, 566.0), (118.0, 652.0),
+                                 (-118.0, 652.0), (-150.0, 566.0)], -114.0, -95.0), "shell")
+box("ShellFasciaTrim", 5, 224, 12, -118.0, -112.0, 598.0, "shell")
+for side, st in ((1, "L"), (-1, "R")):
+    for nm, z1 in (("Up", 584.0), ("Dn", 508.0)):
+        add(f"ShellTailLight_{st}_{nm}", bar_yz(side * 56.0, 546.0, side * 122.0, z1, 15.0, -118.0, -112.0), "shell")
 
-# 尾部双 LED 喷口：筒体 + 黑喷管 + 自发光蓝环
+# ---- 12.6 双垂尾（后掠刀形，外倾 12°）+ 金色前缘 ----
+_fin_pts = [(-165.0, 640.0), (75.0, 640.0), (-95.0, 1000.0), (-170.0, 880.0)]
+_fin_trim = [(75.0, 640.0), (-95.0, 1000.0), (-109.5, 993.2), (60.5, 633.2)]
+for side, st in ((1, "L"), (-1, "R")):
+    y0 = side_y0(side, 156.0, 178.0)
+    fin = prism_xz(_fin_pts, y0, y0 + 22.0)
+    trim = prism_xz(_fin_trim, y0 - 2.0, y0 + 24.0)
+    for shp, nm in ((fin, f"ShellFin_{st}"), (trim, f"ShellFinTrim_{st}")):
+        shp.rotate(Vector(0, side * 167.0, 640.0), Vector(1, 0, 0), -side * 12.0)
+        add(nm, shp, "shell")
+
+# ---- 12.7 防滚架整流罩：宽刀身（y ±196），中脊前凸三折面前脸（x 240→244 / 232 / 214→222），
+#      顶部 1002 盖住顶杆（205,980）；内腔按管径 +4mm 切出立柱/顶杆/斜撑 + 金脊条/金顶盖 ----
+_fair_c = [(240.0, 704.0), (244.0, 1002.0), (176.0, 1002.0), (186.0, 704.0)]
+_fair_m = [(232.0, 704.0), (232.0, 1002.0), (174.0, 1002.0), (182.0, 704.0)]
+_fair_s = [(214.0, 704.0), (222.0, 1002.0), (170.0, 1002.0), (178.0, 704.0)]
+_fair_env = loft_y([(-196.0, _fair_s), (-120.0, _fair_m), (0.0, _fair_c), (120.0, _fair_m), (196.0, _fair_s)])
+_cut = None
+for side in (1, -1):
+    for c in (Part.makeCylinder(16.5, 320, Vector(205.0, side * 175.0, 690.0), Vector(0, 0, 1)),
+              Part.makeCylinder(14.5, 840, Vector(205.0, side * 175.0, 940.0), Vector(-280.0, 0, -786.0).normalize())):
+        _cut = c if _cut is None else _cut.fuse(c)
+_cut = _cut.fuse(Part.makeCylinder(16.5, 390, Vector(205.0, -195.0, 980.0), Vector(0, 1, 0)))
+add("ShellRollFairing", _fair_env.cut(_cut), "shell")
+# 金脊条（沿中脊前缘外凸 3mm）+ 金顶盖（随顶面收窄）
+add("ShellFairingTrim", prism_xz([(243.0, 703.9), (247.0, 1001.9), (232.0, 1002.2), (228.0, 704.2)], -9, 9), "shell")
+add("ShellFairingCap", loft_y([(-198.0, [(224.0, 1000.0), (170.0, 1000.0), (171.0, 1006.0), (223.0, 1006.0)]),
+                               (-120.0, [(234.0, 1000.0), (174.0, 1000.0), (175.0, 1006.0), (233.0, 1006.0)]),
+                               (0.0, [(246.0, 1000.0), (176.0, 1000.0), (178.0, 1006.0), (244.0, 1006.0)]),
+                               (120.0, [(234.0, 1000.0), (174.0, 1000.0), (175.0, 1006.0), (233.0, 1006.0)]),
+                               (198.0, [(224.0, 1000.0), (170.0, 1000.0), (171.0, 1006.0), (223.0, 1006.0)])]), "shell")
+# ---- 12.8 仪表台整流罩（低矮中脊罩，衔接仪表台与鼻锥）+ 金脊条 ----
+_cowl_side = [(777.0, 473.0), (862.0, 473.0), (862.0, 490.0), (824.0, 508.0), (777.0, 502.0)]
+_cowl_mid = [(777.0, 473.0), (862.0, 473.0), (862.0, 500.0), (812.0, 530.0), (777.0, 524.0)]
+add("ShellCowl", loft_y([(-128.0, _cowl_side), (0.0, _cowl_mid), (128.0, _cowl_side)]), "shell")
+add("ShellCowlTrim", prism_xz([(777.0, 526.0), (812.0, 533.0), (862.0, 503.0), (862.0, 496.0), (811.0, 524.0), (777.0, 517.0)], -10, 10), "shell")
+
+# ---- 12.9 尾部双喷口（金环 + 黑喷管 + 自发光蓝环）----
 _t = L.THRUSTER
 for side, st in ((1, "L"), (-1, "R")):
     cy = side * _t["y"]
     add(f"ShellThruster_{st}", Part.makeCylinder(_t["r"], _t["x1"] - _t["x0"],
         Vector(_t["x0"], cy, _t["z"]), Vector(1, 0, 0)), "shell")
+    add(f"ShellThrusterRing_{st}", Part.makeCylinder(_t["r"] + 4.0, 12.0,
+        Vector(-150.0, cy, _t["z"]), Vector(1, 0, 0)), "shell")
     add(f"ShellThrusterNozzle_{st}", Part.makeCylinder(_t["nozzle"][2], _t["nozzle"][1] - _t["nozzle"][0],
         Vector(_t["nozzle"][0], cy, _t["z"]), Vector(1, 0, 0)), "shell")
     add(f"ShellThrusterGlow_{st}", Part.makeTorus(_t["glow_r"], _t["glow_tube"],
         Vector(_t["nozzle"][0] + 2, cy, _t["z"]), Vector(1, 0, 0)), "shell")
-
-# 尾灯（头盔仓后壁外侧，红色自发光）
-for side, st in ((1, "L"), (-1, "R")):
-    box(f"ShellTailLight_{st}", 6, 64, 14, L.TRUNK_X0 - 6, side_y0(side, 60, 124), 560, "shell")
 
 # ================= 13. 前悬架（绞牙减震：纵梁顶 → 主销上段，仅前轮）=================
 for side, st in ((1, "L"), (-1, "R")):
