@@ -106,9 +106,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: 四块板 BOM 的 MPN 与数量核对
+      - name: 三块在产板 BOM 的 MPN 与数量核对
         run: python hardware/circuit/check_bom_mpn.py
-      - name: 托盘 16 孔位核对（FreeCAD）
+      - name: 托盘 12 孔位核对（3 块在产板，FreeCAD）
         run: |
           sudo apt-get update
           sudo apt-get install -y freecad

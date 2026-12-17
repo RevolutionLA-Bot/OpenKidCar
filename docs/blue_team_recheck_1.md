@@ -125,7 +125,7 @@
 ### 🔴 残留 1：`control_handler`（干杯助手语音控制）依赖已删除的 `AUTH_TOKEN`，可致崩溃
 
 - **证据**：`twin_server.py` 的 `control_handler` 内 `if not check_token(request):` 调用 `check_token`——它现在是 `check_auth` 的别名，**不引用** `AUTH_TOKEN`。但 `control_handler` 的 docstring 仍写"需带 token（X-Auth-Token header 或 ?token=）"，为**过期残留注释**。
-- **结论**：功能上 `check_token` 已正确转发到 `check_auth`，**不会 NameError**（`AUTH_TOKEN` 已从代码中删除且无引用残留）。第 557 行注释为误导性残留，建议删除，非崩溃缺陷。
+- **结论**：功能上 `check_token` 已正确转发到 `check_auth`，**不会 NameError**（`AUTH_TOKEN` 已从代码中删除且无引用残留）。`control_handler` 的 docstring 注释为误导性残留，建议删除，非崩溃缺陷。
 - **处置**：🟡 建议清理过期注释 + 将 `control_handler` 改为直接调 `check_auth`（语义清晰）。
 
 ### 🟡 建议加固（非阻塞）

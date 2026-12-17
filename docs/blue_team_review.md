@@ -35,7 +35,7 @@
 
 ### P0-2 控制 API / WebSocket 零鉴权，局域网任意设备可遥控载人车
 
-- **证据**：小车端 8000 / 家长端 8001 绑定 `0.0.0.0`（[digital_twin/backend/twin_server.py](../software/raspberry_pi/digital_twin/backend/twin_server.py) 第 552、557 行），README 引导手机用局域网 IP 访问；`/api/control`（第 473-499 行）无任何认证，干杯助手 MCP 工具也全走此无鉴权 API；WebSocket 同无鉴权。
+- **证据**：小车端 8000 / 家长端 8001 当时绑定 `0.0.0.0`（`twin_server.py` 的 `main()` 里 `web.TCPSite(...)`），README 引导手机用局域网 IP 访问；`control_handler()` 无任何认证，干杯助手 MCP 工具也全走此无鉴权 API；WebSocket 同无鉴权。
 - **影响**：家庭 Wi-Fi 内任意设备可远程急刹 / 改挡 / 鸣笛 / 上下电，涉及人身安全与信息泄露（GPS 轨迹）。
 - **修复建议**：
   1. 家长端与管理 API 增加**共享密钥/token**（简单密码即可，真车场景不必过度工程）。
@@ -58,7 +58,7 @@
 
 ### P1-1 所有"真实模式"代码从未真机联调，且状态值全为模拟
 
-- **证据**：待办记录"拿到树莓派后 ③ `--real-serial` 上板实测"（未做）；固件 [main.cpp](../firmware/arduino/src/main.cpp) 第 76-95 行 `estimate_speed` / `adc_to_voltage` / `adc_to_temp` 全为**模拟换算**，注释自标"接入真实传感器后需重新标定"。当前挡位限速、电压电量、温度均为假值。
+- **证据**：待办记录"拿到树莓派后 ③ `--real-serial` 上板实测"（未做）；固件 [main.cpp](../firmware/arduino/src/main.cpp) 的 `estimate_speed` / `adc_to_voltage_x10` / `adc_to_temp` 当时全为**模拟换算**，注释自标"接入真实传感器后需重新标定"。当前挡位限速、电压电量、温度均为假值。
 - **影响**：P0-1、P0-3 之所以漏掉，根因正是从未真机联调；真车一接，所有状态显示错误。
 - **修复建议**：上真车前先补两类测试（见 P2-2），再按 [hardware_io_map.md](./hardware_io_map.md) 实际接线重新标定 ADC。
 - **验收标准**：真机实测油门/电压/温度与真实值误差在可接受范围；`--real-serial` 下跑通完整驾驶流程。
@@ -77,7 +77,7 @@
 
 ### P2-1 文档与实现脱节成体系
 
-- **证据**：`SEAT`（上行/上下电）、`EBRK:OFF`（解除急刹）、EBRK 可靠投递（每 100ms 重发至 ACK 或 2s 超时进安全模式）、失联安全模式——**文档均声明，代码均未实现**。详见 [communication_protocol.md](./communication_protocol.md) 第 113、125、182-186 行。
+- **证据**：`SEAT`（上行/上下电）、`EBRK:OFF`（解除急刹）、EBRK 可靠投递（每 100ms 重发至 ACK 或 2s 超时进安全模式）、失联安全模式——**文档均声明，代码均未实现**。详见 [communication_protocol.md](./communication_protocol.md) 的 `SEAT` / `EBRK` / 失联安全模式 各节。
 - **影响**：开发按文档联调必然踩坑；文档描述的是一个未做出来的系统。
 - **修复建议**：要么实现，要么改文档，二选一，必须与实际代码一致。建议以"代码为准"，在文档对应条目标注"未实现 / 待实现"。
 - **验收标准**：协议文档中每条命令在固件 + 大脑两侧都能找到对应实现；反之亦然。
@@ -94,14 +94,14 @@
 
 ### P2-3 真实模式网页油门/刹车/转向语义割裂
 
-- **证据**：真实模式下网页油门/刹车/转向"仅展示不发命令"（[twin_server.py](../software/raspberry_pi/digital_twin/backend/twin_server.py) 第 82-92 行），但 UI 未标注。
+- **证据**：真实模式下网页油门/刹车/转向"仅展示不发命令"（`RealCerebellum` 的 `set_throttle` / `set_brake` / `set_steer`），但 UI 未标注。
 - **影响**：家长端可能误以为能远程控车，实际无效，产生误导。
 - **修复建议**：真实模式下对无效控件明确标注"真实模式下由物理踏板/方向盘控制，此控件仅显示"。
 - **验收标准**：真实模式 UI 有清晰能力边界提示。
 
 ### P2-4 后端单文件 + 全局副作用
 
-- **证据**：[twin_server.py](../software/raspberry_pi/digital_twin/backend/twin_server.py) 581 行承载 HTTP/WS/语音/GPS/对讲/视频/大脑适配/核心逻辑；第 365 行 `core = TwinCore()` 在 import 即执行，`main()` 又重建。
+- **证据**：`twin_server.py` 单个模块承载 HTTP/WS/语音/GPS/对讲/视频/大脑适配/核心逻辑；模块 import 即执行 `core = TwinCore()`，`main()` 又重建。
 - **影响**：可维护性差、导入即副作用，测试与复用困难。
 - **修复建议**：将 core 初始化收敛进 `main()` 或惰性创建；按职责拆分模块（http / ws / core / media）。
 - **验收标准**：import 不触发副作用；模块职责单一。

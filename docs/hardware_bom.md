@@ -102,9 +102,9 @@
 
 ## 八、自研板（项目内 KiCad PCB）
 
-> 这 4 块板是项目自研的 PCB，**不在上面第一~七节的通用件采购清单里**，需要单独打样 + 备料。
+> 这 4 块板是项目自研的 PCB（其中 **OpenKidCar_SafetyBoard 已废弃、不投产**），**不在上面第一~七节的通用件采购清单里**，在产的是 3 块，需要单独打样 + 备料。
 > 每块板的元件 BOM 都在 `hardware/circuit/` 下，**每一行都带可搜索 MPN**。
-> 数量核对**以脚本实跑为准**：`python hardware/circuit/check_bom_mpn.py`（退出码 0 = 四块板全部通过；
+> 数量核对**以脚本实跑为准**：`python hardware/circuit/check_bom_mpn.py`（退出码 0 = **三块在产板**全部通过；
 > 删掉任意一行会 FAIL 并以非 0 退出）。该脚本与托盘孔位脚本
 > `freecadcmd cad/body_design/scripts/check_tray_holes.py` **已接入 CI**，改 BOM/托盘后 CI 会红。
 > KiCad 工程与制造文件在 `hardware/pcb/<板名>/`。
@@ -125,7 +125,7 @@
 
 ### 8.6 自研板配套机械件（M3）
 
-- 4 块板共 **16 个 M3 安装孔**（每块 4 个），全部落在 `cad/body_design/electronics_tray/` 托盘的 M3 安装柱上。
+- **3 块在产板共 12 个 M3 安装孔**（每块 4 个），全部落在 `cad/body_design/electronics_tray/` 托盘的 M3 安装柱上；已废弃的 SafetyBoard 不占托盘孔位（#18）。
 - 需要：**M3 螺丝 ×16 + M3 铜柱/安装柱 ×16**（按实际板厚与层叠选长度）。
 - 安装孔本身由 PCB 板厂随板钻孔（3.2mm），不是采购件，所以四份 BOM csv 里 `H1-H4` 行的 MPN 写 `N/A` 并在 Note 注明原因。
 
