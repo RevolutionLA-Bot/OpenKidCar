@@ -79,8 +79,9 @@ char hal_serial_read(void) {
   return c;
 }
 
-void hal_serial_write(const char* s) {
+bool hal_serial_write(const char* s) {
   fputs(s, stdout);
+  return true;      // 仿真端不会丢帧（可用测试钩子人为置丢帧）
 }
 
 void hal_serial_flush(void) {

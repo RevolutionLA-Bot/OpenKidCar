@@ -32,10 +32,16 @@ bool test_seat_from_adc(int adc);
 int test_format_stat(char* out, size_t n, int speed, int throttle, int gear,
                      int volt_x10, int temp, int current_x10, int brake,
                      uint8_t faults);
-uint8_t test_protection_eval(int v, int i, int t, bool sensor_ok);
+uint8_t test_protection_eval(unsigned long now_ms, int v, int i, int t, bool sensor_ok);
+uint8_t test_compute_faults(uint8_t prot, bool wheel_fault, bool tx_drop);
+void test_add_tx_drop(void);
+unsigned long test_tx_drops(void);
+bool test_parse_strip(const char* p, int* mode, unsigned long* color, int* bright);
 int test_drive_pwm(uint8_t faults, int throttle, int brake, int gear, int wheel,
                    bool brake_cmd, bool ebrk, bool failsafe, bool await_zero);
 bool test_update_await_zero(bool latch, bool ebrk, bool failsafe, int throttle);
+bool test_wheel_fault_step(int throttle_pct, int wheel_kph, bool drive_requested,
+                           unsigned long now_ms);
 void test_feed_serial(const char* s);
 void test_feed_serial_at(const char* s, unsigned long now_ms);
 void test_feed_byte(char c, unsigned long now_ms);
@@ -43,7 +49,6 @@ int test_last_frame_len(void);
 const char* test_last_ack(void);
 void test_set_ebrk_btn_held(bool v);
 void test_protection_reset(void);
-bool test_wheel_fault_step(int throttle_pct, int wheel_kph, unsigned long now_ms);
 bool test_link_ok(void);
 bool test_failsafe_active(bool link_ok, unsigned long now_ms,
                           unsigned long last_cmd_ms);
@@ -298,32 +303,40 @@ void test_motor_safety_priority(void) {
 }
 
 // ---- 保护阈值 ----
-// 连续 CONFIRM_SAMPLES 次才锁存（单次采样/EMI 尖峰不能切断动力）
+// 保护确认是**时间窗**（CONFIRM_MS=30ms），不是次数：单次尖峰不能切断动力
 static uint8_t eval_n(int v, int i, int t, bool ok, int n) {
   uint8_t f = 0;
-  for (int k = 0; k < n; k++) f = test_protection_eval(v, i, t, ok);
+  for (int k = 0; k < n; k++) f = test_protection_eval(1000 + (unsigned long)k * 10, v, i, t, ok);
   return f;
 }
 
 void test_protection(void) {
   TEST_ASSERT_EQUAL_INT(0, eval_n(240, 100, 30, true, 5));          // 正常值不置位
-  // 单次超限不锁存
-  TEST_ASSERT_EQUAL_INT(0, test_protection_eval(200, 100, 30, true));
-  TEST_ASSERT_EQUAL_INT(0, test_protection_eval(200, 100, 30, true));
-  TEST_ASSERT_BITS_HIGH(protection::LOW_VOLTAGE, test_protection_eval(200, 100, 30, true));
+  // 连续超限不足 30ms 不锁存
+  TEST_ASSERT_EQUAL_INT(0, test_protection_eval(2000, 200, 100, 30, true));
+  TEST_ASSERT_EQUAL_INT(0, test_protection_eval(2010, 200, 100, 30, true));
+  TEST_ASSERT_EQUAL_INT(0, test_protection_eval(2020, 200, 100, 30, true));
+  TEST_ASSERT_BITS_HIGH(protection::LOW_VOLTAGE, test_protection_eval(2030, 200, 100, 30, true));
   // 锁存后恢复正常也不自动解除
-  TEST_ASSERT_BITS_HIGH(protection::LOW_VOLTAGE, eval_n(240, 100, 30, true, 5));
+  TEST_ASSERT_BITS_HIGH(protection::LOW_VOLTAGE, test_protection_eval(3000, 240, 100, 30, true));
+
+  // 单次 EMI 尖峰：不锁存（这是"按次数确认"会漏掉的场景）
+  test_protection_reset();
+  TEST_ASSERT_EQUAL_INT(0, test_protection_eval(4000, 200, 100, 30, true));   // 尖峰
+  TEST_ASSERT_EQUAL_INT(0, test_protection_eval(4010, 240, 100, 30, true));   // 恢复正常
+  TEST_ASSERT_EQUAL_INT(0, test_protection_eval(4020, 200, 100, 30, true));   // 再来一次尖峰
+  TEST_ASSERT_EQUAL_INT(0, test_protection_eval(4030, 240, 100, 30, true));
 
   test_protection_reset();
-  TEST_ASSERT_BITS_HIGH(protection::OVERCURRENT, eval_n(240, 300, 30, true, 3));
+  TEST_ASSERT_BITS_HIGH(protection::OVERCURRENT, eval_n(240, 300, 30, true, 4));
   test_protection_reset();
-  TEST_ASSERT_BITS_HIGH(protection::OVERTEMP, eval_n(240, 100, 80, true, 3));
+  TEST_ASSERT_BITS_HIGH(protection::OVERTEMP, eval_n(240, 100, 80, true, 4));
   test_protection_reset();
-  uint8_t all = eval_n(200, 300, 80, true, 3);
+  uint8_t all = eval_n(200, 300, 80, true, 4);
   TEST_ASSERT_BITS_HIGH(protection::LOW_VOLTAGE | protection::OVERCURRENT | protection::OVERTEMP, all);
   // 传感器越界单独置位，不与三个阈值位混淆
   test_protection_reset();
-  TEST_ASSERT_BITS_HIGH(protection::SENSOR_FAULT, eval_n(240, 100, 30, false, 3));
+  TEST_ASSERT_BITS_HIGH(protection::SENSOR_FAULT, eval_n(240, 100, 30, false, 4));
 }
 
 // ---- 24V ADC 标定 ----
@@ -348,7 +361,7 @@ void test_ntc_temperature_conversion(void) {
 void test_overtemp_trips_at_75c(void) {
   // 75℃ 对应的 ADC 读数必须触发过温保护（连续 3 次确认）
   TEST_ASSERT_BITS_HIGH(protection::OVERTEMP,
-                        eval_n(240, 100, cal::temp_c(133), true, 3));
+                        eval_n(240, 100, cal::temp_c(133), true, 4));
 }
 
 // ============================================================
@@ -361,7 +374,7 @@ void test_current_zero_point(void) {
 
 void test_overcurrent_trips_at_28a(void) {
   TEST_ASSERT_BITS_HIGH(protection::OVERCURRENT,
-                        eval_n(240, cal::current_x10(890), 30, true, 3));
+                        eval_n(240, cal::current_x10(890), 30, true, 4));
 }
 
 // ============================================================
@@ -382,12 +395,12 @@ void test_sensor_out_of_range_flags(void) {
 
 void test_sensor_fault_cuts_power(void) {
   // 故障位非 0 → 动力必须为 0（油门 100%、2 档、无其他安全条件）
-  uint8_t f = eval_n(240, 100, 30, false, 3);
+  uint8_t f = eval_n(240, 100, 30, false, 4);
   TEST_ASSERT_BITS_HIGH(protection::SENSOR_FAULT, f);
   TEST_ASSERT_EQUAL_INT(0, test_drive_pwm(f, 100, 0, 2, 0, false, false, false, false));
   // 对照：无故障时同样的输入必须能出动力（证明不是把正常链路也判死）
   test_protection_reset();
-  uint8_t ok = eval_n(240, 100, 30, true, 3);
+  uint8_t ok = eval_n(240, 100, 30, true, 4);
   TEST_ASSERT_EQUAL_INT(0, ok);
   TEST_ASSERT_GREATER_THAN(0, test_drive_pwm(ok, 100, 0, 2, 0, false, false, false, false));
 }
@@ -564,17 +577,20 @@ void test_motor_wheel_derating(void) {
 // ============================================================
 void test_voltage_flicker_latches_once(void) {
   test_protection_reset();
-  // 20.9V / 21.1V 反复跳变：进入故障区后按恢复阈值 22.0V 判定，不会被抖回
+  // 20.9V / 21.1V 反复跳变：进入故障区后按恢复阈值 22.0V 判定，不会被抖回；
+  // 连续 30ms 后锁存
   uint8_t f = 0;
   for (int k = 0; k < 12; k++) {
-    f = test_protection_eval(k % 2 == 0 ? 209 : 211, 100, 30, true);
+    f = test_protection_eval(1000 + (unsigned long)k * 10,
+                             k % 2 == 0 ? 209 : 211, 100, 30, true);
   }
   TEST_ASSERT_BITS_HIGH(protection::LOW_VOLTAGE, f);
   // 之后即使电压完全正常也不自动恢复（锁存）
-  TEST_ASSERT_BITS_HIGH(protection::LOW_VOLTAGE, eval_n(246, 100, 30, true, 10));
+  TEST_ASSERT_BITS_HIGH(protection::LOW_VOLTAGE,
+                        test_protection_eval(5000, 246, 100, 30, true));
   // 只能显式清除
   test_protection_reset();
-  TEST_ASSERT_EQUAL_INT(0, eval_n(246, 100, 30, true, 3));
+  TEST_ASSERT_EQUAL_INT(0, eval_n(246, 100, 30, true, 4));
 }
 
 // ============================================================
@@ -583,18 +599,67 @@ void test_voltage_flicker_latches_once(void) {
 void test_wheel_sensor_fault_drops_gear(void) {
   test_handle_command("GEAR", "3");
   TEST_ASSERT_EQUAL_INT(3, test_get_gear());
-  TEST_ASSERT_FALSE(test_wheel_fault_step(50, 0, 0));      // 开始计时
-  TEST_ASSERT_FALSE(test_wheel_fault_step(50, 0, 500));    // 未满 1 秒
-  TEST_ASSERT_TRUE(test_wheel_fault_step(50, 0, 1000));    // 满 1 秒 → 故障
-  TEST_ASSERT_EQUAL_INT(1, test_get_gear());               // 降到最低档
+  TEST_ASSERT_FALSE(test_wheel_fault_step(50, 0, true, 0));      // 开始计时
+  TEST_ASSERT_FALSE(test_wheel_fault_step(50, 0, true, 500));    // 未满 1 秒
+  TEST_ASSERT_TRUE(test_wheel_fault_step(50, 0, true, 1000));    // 满 1 秒 → 故障
+  TEST_ASSERT_EQUAL_INT(1, test_get_gear());                     // 降到最低档
+  // 故障期间拒绝换档（不再"ACK:OK 后被静默改回"）
+  test_handle_command("GEAR", "3");
+  TEST_ASSERT_EQUAL_STRING("ERR:WHEEL_FAULT", test_last_ack());
+  TEST_ASSERT_EQUAL_INT(1, test_get_gear());
+  // 传感器恢复有脉冲 → 自动清故障，之后可以正常换档
+  TEST_ASSERT_FALSE(test_wheel_fault_step(50, 5, true, 2000));
+  test_handle_command("GEAR", "3");
+  TEST_ASSERT_EQUAL_INT(3, test_get_gear());
+
   // 有脉冲就重新计时，不会误报
   test_protection_reset();
-  TEST_ASSERT_FALSE(test_wheel_fault_step(50, 5, 0));
-  TEST_ASSERT_FALSE(test_wheel_fault_step(50, 5, 2000));
+  TEST_ASSERT_FALSE(test_wheel_fault_step(50, 5, true, 0));
+  TEST_ASSERT_FALSE(test_wheel_fault_step(50, 5, true, 2000));
   // 油门没踩（<=20%）时零脉冲不算故障
   test_protection_reset();
-  TEST_ASSERT_FALSE(test_wheel_fault_step(10, 0, 0));
-  TEST_ASSERT_FALSE(test_wheel_fault_step(10, 0, 5000));
+  TEST_ASSERT_FALSE(test_wheel_fault_step(10, 0, true, 0));
+  TEST_ASSERT_FALSE(test_wheel_fault_step(10, 0, true, 5000));
+}
+
+// #19 高危误报：动力**没有**被请求时（失效安全/急刹/刹车/等油门回零），
+// 车本来就不动，孩子踩着油门 5 秒也不得判轮速失效、档位不得被改
+void test_wheel_fault_requires_drive_requested(void) {
+  test_handle_command("GEAR", "3");
+  for (unsigned long t = 0; t <= 5000; t += 100) {
+    TEST_ASSERT_FALSE(test_wheel_fault_step(80, 0, false, t));
+  }
+  TEST_ASSERT_EQUAL_INT(3, test_get_gear());   // 档位没被动过
+  // 对照：动力被请求时同样的输入 1 秒后必须报故障
+  TEST_ASSERT_FALSE(test_wheel_fault_step(80, 0, true, 6000));
+  TEST_ASSERT_TRUE(test_wheel_fault_step(80, 0, true, 7000));
+}
+
+// #27.2 轮速故障位必须真的进 STAT（而不是只测一份副本）
+void test_wheel_fault_bit_reaches_stat(void) {
+  uint8_t f = test_compute_faults(0, true, false);
+  TEST_ASSERT_BITS_HIGH(protection::WHEEL_FAULT, f);
+  char out[64];
+  test_format_stat(out, sizeof(out), 0, 50, 1, 240, 30, 0, 0, f);
+  // STAT 第 8 字段是故障位
+  const char* last = strrchr(out, ',');
+  TEST_ASSERT_NOT_NULL(last);
+  TEST_ASSERT_EQUAL_INT(protection::WHEEL_FAULT, atoi(last + 1));
+
+  // 上行丢帧位同样进 STAT
+  uint8_t g = test_compute_faults(0, false, true);
+  TEST_ASSERT_BITS_HIGH(protection::UPLINK_DROP, g);
+  test_format_stat(out, sizeof(out), 0, 50, 1, 240, 30, 0, 0, g);
+  TEST_ASSERT_EQUAL_INT(protection::UPLINK_DROP, atoi(strrchr(out, ',') + 1));
+}
+
+// #27.1 丢帧必须可见（计数 + 故障位），不能静默
+void test_tx_drop_is_counted_and_reported(void) {
+  TEST_ASSERT_EQUAL_UINT32(0, test_tx_drops());
+  test_add_tx_drop();
+  TEST_ASSERT_EQUAL_UINT32(1, test_tx_drops());
+  uint8_t f = test_compute_faults(0, false, test_tx_drops() > 0);
+  TEST_ASSERT_BITS_HIGH(protection::UPLINK_DROP, f);
 }
 
 // ============================================================
@@ -653,6 +718,25 @@ void test_strict_argument_parsing(void) {
   test_handle_command("STEER", "90x");
   TEST_ASSERT_EQUAL_STRING("ERR:INVALID_ARG", test_last_ack());
   TEST_ASSERT_EQUAL_INT(90, test_get_steer());
+
+  // EBRK 非法参数：导向安全侧（仍然急刹），但必须回 INVALID_ARG（#19.4）
+  test_handle_command("EBRK", "MAYBE");
+  TEST_ASSERT_EQUAL_STRING("ERR:INVALID_ARG", test_last_ack());
+  TEST_ASSERT_TRUE(test_get_ebrk());
+  test_handle_command("EBRK", "OFF");
+
+  // STRIP 严格解析："1abc" 必须被拒
+  int mode = -1, bright = 0;
+  unsigned long color = 0;
+  TEST_ASSERT_FALSE(test_parse_strip("1abc", &mode, &color, &bright));
+  TEST_ASSERT_FALSE(test_parse_strip("1,FF0000,10x", &mode, &color, &bright));
+  TEST_ASSERT_FALSE(test_parse_strip("1,ZZ,10", &mode, &color, &bright));
+  TEST_ASSERT_TRUE(test_parse_strip("1,FF0000,100", &mode, &color, &bright));
+  TEST_ASSERT_EQUAL_INT(1, mode);
+  TEST_ASSERT_EQUAL_HEX32(0xFF0000, color);
+  TEST_ASSERT_EQUAL_INT(100, bright);
+  test_handle_command("STRIP", "1abc");
+  TEST_ASSERT_EQUAL_STRING("ERR:INVALID_ARG", test_last_ack());
 }
 
 // ============================================================
@@ -767,6 +851,9 @@ int main(void) {
   RUN_TEST(test_ebrk_release_waits_for_zero_throttle);
   RUN_TEST(test_failsafe_recovery_waits_for_zero_throttle);
   RUN_TEST(test_voltage_flicker_latches_once);
+  RUN_TEST(test_wheel_fault_requires_drive_requested);
+  RUN_TEST(test_wheel_fault_bit_reaches_stat);
+  RUN_TEST(test_tx_drop_is_counted_and_reported);
   RUN_TEST(test_wheel_sensor_fault_drops_gear);
   RUN_TEST(test_ebrk_remote_release_blocked_by_button);
   RUN_TEST(test_ebrk_off_does_not_clear_brake);

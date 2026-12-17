@@ -25,7 +25,7 @@ void hal_delay(unsigned long ms);
 void hal_serial_begin(unsigned long baud);
 bool hal_serial_available(void);   // 是否有字节可读
 char hal_serial_read(void);        // 读一个字节
-void hal_serial_write(const char* s);  // 写字符串
+bool hal_serial_write(const char* s);  // 写字符串；返回 false = 缓冲放不下被丢弃（#27.1）
 void hal_serial_flush(void);
 
 // ---- 输入：按钮（按下返回 true）----

@@ -123,11 +123,13 @@ bool hal_serial_available(void) { return Serial1.available() > 0; }
 char hal_serial_read(void) { return (char)Serial1.read(); }
 // ---- 串口：写入走 UART 环形缓冲，由中断异步发送，绝不阻塞动力环 ----
 // EBRK 重发期间如果每帧都 flush() 等 TX 完成，会把 3 秒心跳窗口和动力环拖住。
-void hal_serial_write(const char* s) {
+bool hal_serial_write(const char* s) {
   int n = (int)strlen(s);
-  // 缓冲放不下就丢这一帧（安全命令由大脑可靠重发），不等待
-  if (Serial1.availableForWrite() < n) return;
+  // 缓冲放不下就丢这一帧（不等待，否则会拖住动力环并触发 250ms 看门狗）。
+  // **返回 false**，由调用方计入丢帧并上报，绝不静默丢弃（#27.1）
+  if (Serial1.availableForWrite() < n) return false;
   Serial1.print(s);
+  return true;
 }
 
 void hal_serial_flush(void) {

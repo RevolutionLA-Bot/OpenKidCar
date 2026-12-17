@@ -81,9 +81,15 @@ static protection::ProtectionState g_prot;   // 确认/迟滞/锁存状态
 // 轮速失效诊断：油门 >20% 且连续 1 秒零脉冲 → 轮速传感器失效（限速闭环会静默失效）
 static const int WHEEL_FAULT_THROTTLE_PCT = 20;
 static const unsigned long WHEEL_FAULT_MS = 1000;
-static bool g_wheel_fault = false;
-static bool g_wheel_counting = false;
-static unsigned long g_wheel_zero_since_ms = 0;
+static unsigned long g_tx_drops = 0;   // 上行丢帧累计（#27.1）
+
+// 轮速失效看门狗（纯状态，drive_motor 与单测共用同一个判定函数）
+struct WheelWatch {
+  bool counting = false;
+  unsigned long since_ms = 0;
+  bool fault = false;
+};
+static WheelWatch g_wheel;
 
 // 上行状态上报周期
 static const unsigned long STAT_INTERVAL_MS = 100;  // 10Hz
@@ -97,7 +103,7 @@ static void send_frame(const char* cmd, const char* params) {
   char buf[FRAME_MAX_LEN + 1];
   size_t n = frame_encode(cmd, params ? params : "", buf, sizeof(buf));
   if (n == 0) return;
-  hal_serial_write(buf);
+  if (!hal_serial_write(buf)) g_tx_drops++;   // 丢帧必须可见（#27.1）
   hal_serial_flush();
 }
 
@@ -170,6 +176,67 @@ static bool parse_int_strict(const char* s, int* out) {
   return true;
 }
 
+// STRIP 参数严格解析：整串必须是 "模式" 或 "模式,颜色,亮度"，每段都不许带尾巴
+static bool parse_strip_params(const char* p, int* mode, unsigned long* color,
+                               int* brightness) {
+  if (!p || !*p) return false;
+  char buf[96];
+  size_t n = strlen(p);
+  if (n >= sizeof(buf)) return false;
+  memcpy(buf, p, n + 1);
+  char* save = NULL;
+  char* f1 = strtok_r(buf, ",", &save);
+  char* f2 = strtok_r(NULL, ",", &save);
+  char* f3 = strtok_r(NULL, ",", &save);
+  char* f4 = strtok_r(NULL, ",", &save);
+  if (!f1 || f4) return false;                 // 段数只能是 1 或 3
+  if (!parse_int_strict(f1, mode)) return false;
+  if (f2) {
+    if (!f3) return false;                     // 有颜色就必须有亮度
+    char* end = NULL;
+    unsigned long c = strtoul(f2, &end, 16);
+    if (end == f2 || *end != '\0') return false;
+    char c0 = f2[0];
+    bool hex_ok = (c0 >= '0' && c0 <= '9') || (c0 >= 'a' && c0 <= 'f') ||
+                  (c0 >= 'A' && c0 <= 'F');
+    if (!hex_ok) return false;
+    if (!parse_int_strict(f3, brightness)) return false;
+    *color = c;
+  }
+  return true;
+}
+
+// 轮速失效判定（纯函数：drive_motor 与单测共用，避免"测试测的是副本"，#27.2）
+//   drive_requested=false（失效安全/急刹/物理刹车/等油门回零/保护故障）时，
+//   车本来就不动，零脉冲是正常的，不判故障；
+//   传感器恢复有脉冲后自动清故障（不需要断电）。
+static void wheel_fault_step(WheelWatch& w, int throttle_pct, int wheel_kph,
+                             bool drive_requested, unsigned long now_ms) {
+  if (wheel_kph > 0) {           // 有脉冲 = 传感器正常 → 自动恢复
+    w.counting = false;
+    w.fault = false;
+    return;
+  }
+  if (drive_requested && throttle_pct > WHEEL_FAULT_THROTTLE_PCT && wheel_kph == 0) {
+    if (!w.counting) {
+      w.counting = true;
+      w.since_ms = now_ms;
+    } else if (now_ms - w.since_ms >= WHEEL_FAULT_MS) {
+      w.fault = true;
+    }
+  } else {
+    w.counting = false;
+  }
+}
+
+// 故障位合成（纯函数）：保护锁存 + 轮速 + 上行丢帧
+static uint8_t compute_faults(uint8_t prot_latched, bool wheel_fault, bool tx_drop) {
+  uint8_t f = prot_latched;
+  if (wheel_fault) f |= protection::WHEEL_FAULT;
+  if (tx_drop) f |= protection::UPLINK_DROP;
+  return f;
+}
+
 // ================= 上报状态 =================
 // 纯格式化函数，便于单测字段顺序（协议 V0.5）：
 // 速度,油门,档位,电压(0.1V),温度,电流(0.1A),刹车,故障位
@@ -209,6 +276,12 @@ static void handle_command(const char* c, const char* p) {
       send_ack_err("MOVING");
       return;
     }
+    if (g_wheel.fault) {
+      // 轮速故障期间档位被强制压在最低档：拒绝换档并回错误，
+      // 否则家长会拿到 ACK:OK 却在下一拍被静默改回（#19）
+      send_ack_err("WHEEL_FAULT");
+      return;
+    }
     g_gear = v;
     hal_gear_save(v);            // 掉电保持
     send_ack_ok();
@@ -223,12 +296,12 @@ static void handle_command(const char* c, const char* p) {
     return;
   }
   if (strcmp(c, cmd::STRIP) == 0) {
-    // 参数格式：模式,颜色RRGGBB,亮度(0-255)，如 1,FF0000,100
-    int mode = -1;
-    int brightness = 100;
+    // 参数格式：模式[,颜色RRGGBB,亮度(0-255)]，如 1,FF0000,100
+    // 严格解析：整串必须由 1 或 3 段组成，每段都不能带尾巴（"1abc" 必须被拒，#19.4）
+    int mode = -1, brightness = 100;
     unsigned long color = 0xFFFFFF;
-    int n = sscanf(p, "%d,%lX,%d", &mode, &color, &brightness);
-    if (n >= 1 && mode >= 0 && brightness >= 0 && brightness <= 255) {
+    if (parse_strip_params(p, &mode, &color, &brightness) && mode >= 0 &&
+        brightness >= 0 && brightness <= 255) {
       g_strip_mode = mode;
       g_strip_color = color;
       g_strip_brightness = brightness;
@@ -301,13 +374,21 @@ static void handle_command(const char* c, const char* p) {
       hal_set_motor(0);
       if (!g_brake) hal_set_brake_light(0);
       send_ack_ok();
-    } else {
+    } else if (strcmp(p, "ON") == 0) {
       // 最高优先级急刹：断电 + 刹车灯 + 停止动力
       g_ebrk = true;
       g_brake = true;
       hal_set_motor(0);
       hal_set_brake_light(255);
       send_ack_ok();
+    } else {
+      // 非法参数：**导向安全侧**（仍然急刹），但必须回 INVALID_ARG，
+      // 否则大脑会以为命令被正确执行（#19.4）
+      g_ebrk = true;
+      g_brake = true;
+      hal_set_motor(0);
+      hal_set_brake_light(255);
+      send_ack_err("INVALID_ARG");
     }
     return;
   }
@@ -413,23 +494,19 @@ static void drive_motor(void) {
   bool failsafe = failsafe_active(g_link_ok, hal_millis(), g_last_cmd_ms);
 
   int wheel = hal_read_speed_kph();
-  // 轮速失效诊断：油门踩着却连续 1 秒零脉冲 → 传感器断线/未接
-  if (throttle > WHEEL_FAULT_THROTTLE_PCT && wheel == 0) {
-    if (!g_wheel_counting) {
-      g_wheel_counting = true;
-      g_wheel_zero_since_ms = hal_millis();
-    } else if (hal_millis() - g_wheel_zero_since_ms >= WHEEL_FAULT_MS) {
-      g_wheel_fault = true;
-    }
-  } else {
-    g_wheel_counting = false;
-  }
-  if (g_wheel_fault) g_gear = DEFAULT_GEAR;   // 闭环失效 → 降到最低档（不写 EEPROM）
-
-  uint8_t prot = protection::evaluate(g_prot, adc_to_voltage_x10(),
+  uint8_t prot = protection::evaluate(g_prot, hal_millis(), adc_to_voltage_x10(),
                                       adc_to_current_x10(), adc_to_temp(),
                                       sensors_ok());
-  g_faults = (uint8_t)(prot | (g_wheel_fault ? protection::WHEEL_FAULT : 0));
+  // 轮速失效诊断：只有"动力确实被请求"时才判——失效安全/急刹/物理刹车/等油门回零
+  // 这四种状态下轮速本来就该是 0，孩子踩着油门不算传感器坏（#19 的高危误报）
+  bool drive_requested = !(failsafe || g_ebrk || g_brake ||
+                           brake > BRAKE_PEDAL_DEADZONE_PCT ||
+                           g_await_zero_throttle ||
+                           (prot & protection::POWER_CUT_MASK));
+  wheel_fault_step(g_wheel, throttle, wheel, drive_requested, hal_millis());
+  if (g_wheel.fault) g_gear = DEFAULT_GEAR;   // 闭环失效 → 降到最低档（不写 EEPROM）
+
+  g_faults = compute_faults(prot, g_wheel.fault, g_tx_drops > 0);
   g_await_zero_throttle = update_await_zero(g_await_zero_throttle, g_ebrk,
                                             failsafe, throttle);
   // 只有 POWER_CUT_MASK 里的故障直接断动力；轮速故障靠降档缓解
@@ -584,24 +661,24 @@ int test_format_stat(char* out, size_t n, int speed, int throttle, int gear,
   return format_stat(out, n, speed, throttle, gear, volt_x10, temp,
                      current_x10, brake, faults);
 }
-uint8_t test_protection_eval(int v, int i, int t, bool sensor_ok) {
-  return protection::evaluate(g_prot, v, i, t, sensor_ok);
+uint8_t test_protection_eval(unsigned long now_ms, int v, int i, int t, bool sensor_ok) {
+  return protection::evaluate(g_prot, now_ms, v, i, t, sensor_ok);
 }
-void test_protection_reset(void) { g_prot.clear(); g_wheel_fault = false;
-  g_wheel_counting = false; g_wheel_zero_since_ms = 0; }
-bool test_wheel_fault_step(int throttle_pct, int wheel_kph, unsigned long now_ms) {
-  if (throttle_pct > WHEEL_FAULT_THROTTLE_PCT && wheel_kph == 0) {
-    if (!g_wheel_counting) {
-      g_wheel_counting = true;
-      g_wheel_zero_since_ms = now_ms;
-    } else if (now_ms - g_wheel_zero_since_ms >= WHEEL_FAULT_MS) {
-      g_wheel_fault = true;
-    }
-  } else {
-    g_wheel_counting = false;
-  }
-  if (g_wheel_fault) g_gear = DEFAULT_GEAR;
-  return g_wheel_fault;
+void test_protection_reset(void) { g_prot.clear(); g_wheel = WheelWatch();
+  g_tx_drops = 0; }
+bool test_wheel_fault_step(int throttle_pct, int wheel_kph, bool drive_requested,
+                           unsigned long now_ms) {
+  wheel_fault_step(g_wheel, throttle_pct, wheel_kph, drive_requested, now_ms);
+  if (g_wheel.fault) g_gear = DEFAULT_GEAR;
+  return g_wheel.fault;
+}
+uint8_t test_compute_faults(uint8_t prot, bool wheel_fault, bool tx_drop) {
+  return compute_faults(prot, wheel_fault, tx_drop);
+}
+void test_add_tx_drop(void) { g_tx_drops++; }
+unsigned long test_tx_drops(void) { return g_tx_drops; }
+bool test_parse_strip(const char* p, int* mode, unsigned long* color, int* bright) {
+  return parse_strip_params(p, mode, color, bright);
 }
 void test_set_ebrk_btn_held(bool v) { g_ebrk_btn_held = v; }
 void test_feed_serial_at(const char* s, unsigned long now_ms) {
