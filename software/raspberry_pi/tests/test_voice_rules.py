@@ -19,8 +19,26 @@ class TestVoiceRules(unittest.TestCase):
 
     def test_negated_ebrake_not_triggered(self):
         """否定句式不触发急刹（#25.2）。"""
-        for text in ("别停车", "不要刹车", "先别急刹", "不用停车", "不能停车"):
+        for text in ("别停车", "不要刹车", "先别急刹", "不用停车", "不能停车",
+                     "我说了不要立刻停车",      # 否定词离关键词 4 个字
+                     "先别马上停车",
+                     "妈妈说不要马上刹车"):
             self.assertIsNone(match_command(text), f"{text} 不应触发急刹")
+
+    def test_negation_is_clause_scoped(self):
+        """否定只影响它所在的分句：'不要开灯，停车' 里的'停车'仍应触发。"""
+        # 第一分句的"开灯"被否定 → 跳过；第二分句的"停车"未被否定 → 触发急刹
+        self.assertEqual(match_command("不要开灯，停车"), ("ebrk", None))
+        # 反过来：第一分句的"开灯"正常匹配（返回 light），不会落到被否定的"停车"上
+        self.assertNotEqual(match_command("开灯，不要停车"), ("ebrk", None))
+
+    def test_awake_window_is_three_seconds(self):
+        """唤醒窗口默认 3 秒（#25.2：从 8 秒收紧）。"""
+        import inspect
+
+        from car_brain.voice import VoiceController
+        sig = inspect.signature(VoiceController.__init__)
+        self.assertEqual(sig.parameters["awake_timeout"].default, 3.0)
 
     def test_plain_ebrake_still_triggers(self):
         """正常急刹口令仍然有效（安全方向的指令不能被误伤）。"""

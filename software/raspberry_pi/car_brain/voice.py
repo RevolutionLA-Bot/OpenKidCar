@@ -49,16 +49,27 @@ COMMAND_RULES = (
     (("刹车", "急刹", "紧急刹车", "停车"), ("ebrk", None)),
 )
 
-# 否定词：关键词前 3 个字符内出现这些词就不执行该指令。
+# 否定词：出现在**关键词所在分句里、且在关键词之前**就不执行该指令。
 # 纯子串匹配下"别停车""不要刹车"都会触发急刹——孩子一句话就能把载人车急刹掉。
-_NEGATIONS = ("别", "不要", "不用", "不能", "甭", "先别")
+# 只看关键词前 3 个字是不够的："我说了不要立刻停车"里"停车"前 3 字是"要立刻"，
+# 不含否定词，仍然会误触发（issue #25.2）。
+_NEGATIONS = ("别", "不要", "不用", "不能", "甭", "先别", "不要立刻", "别马上")
+_CLAUSE_SPLIT = "，。！？、,.!?"
+
+
+def _negated(text: str, idx: int) -> bool:
+    """关键词（位置 idx）所在分句里，关键词之前是否出现否定词。"""
+    start = idx
+    while start > 0 and text[start - 1] not in _CLAUSE_SPLIT:
+        start -= 1
+    return any(neg in text[start:idx] for neg in _NEGATIONS)
 
 
 def match_command(text: str):
     """纯函数：识别文本 → (指令, 参数) 或 None。
 
     按关键词长度降序匹配（先长后短，避免"开灯"抢走"打开灯带"），
-    并对否定句式做过滤（"别停车"不触发急刹）。
+    并对否定句式做**分句级**过滤（"别停车""我说了不要立刻停车"都不触发急刹）。
     """
     rules = [(kw, cmd) for keywords, cmd in COMMAND_RULES for kw in keywords]
     rules.sort(key=lambda x: len(x[0]), reverse=True)
@@ -66,8 +77,7 @@ def match_command(text: str):
         idx = text.find(kw)
         if idx < 0:
             continue
-        prefix = text[max(0, idx - 3):idx]
-        if any(neg in prefix for neg in _NEGATIONS):
+        if _negated(text, idx):
             continue
         return cmd
     return None
@@ -89,7 +99,7 @@ def default_model_path():
 
 
 class VoiceController:
-    def __init__(self, model_path=None, awake_timeout: float = 8.0, tts: TTS = None):
+    def __init__(self, model_path=None, awake_timeout: float = 3.0, tts: TTS = None):
         import sounddevice  # 延迟导入，避免无语音环境崩溃
         from vosk import KaldiRecognizer, Model
 
