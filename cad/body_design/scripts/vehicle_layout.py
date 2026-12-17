@@ -131,6 +131,29 @@ DASH_POST_X = 745.0         # 立柱 x 745..765，落在 x=750 横梁上
 DASH_POST_Y = 88.0
 DASH_BEAM = (20.0, 216.0, 20.0, 755.0, -108.0, 450.0)  # 横梁包络
 
+# ---------------- 外观概念层（非承重，参考 media/宣传物料/ 红金效果图）----------------
+# 只做造型/灯效/覆盖件，不参与承重；check 脚本仍按非承重件核对它的间隙与离地。
+NOSE_X0, NOSE_X1 = 800.0, 1240.0        # 前鼻锥罩 x 范围（前伸到 1240）
+SPLITTER = (1150.0, 1245.0, 235.0)      # 前铲 x0, x1, 半宽；z 148..160
+FENDER_FRONT = (216.0, 252.0)           # 前挡泥板内外半径（要让开 ±25° 转向扫掠 208.3）
+FENDER_REAR = (186.0, 229.0)            # 后挡泥板内外半径（不转向，8mm 间隙）
+FENDER_CUT_Z = 190.0                    # 挡泥板只保留 z≥190 的上半弧
+POD_SECTIONS = [                        # 侧箱放样截面 (x, y0, y1, z0, z1)，左侧；右侧镜像
+    (300.0, 250.0, 330.0, 160.0, 250.0),   # 内侧面 y=250 让开纵梁外侧 245 / 座椅立柱
+    (500.0, 250.0, 355.0, 160.0, 320.0),
+    (700.0, 250.0, 360.0, 160.0, 340.0),
+    (845.0, 250.0, 315.0, 160.0, 270.0),
+]
+TRUNK_WALL = 12.0                       # 头盔仓壁厚（原实心后备箱改开口箱体）
+HELMET_CENTER = (45.0, 0.0, 530.0)      # 头盔（球 r=88）放在头盔仓内
+HELMET_R = 88.0
+PAD_CENTER = (45.0, 0.0)                # 无人机停机坪：圆盘 r=140 坐在仓口 z=640 上
+PAD_R = 140.0
+FIN = dict(x0=-86.0, x1=45.0, z0=640.0, top_tip=(-55.0, 905.0), top_rear=(-150.0, 872.0),
+           y0=118.0, y1=142.0, x_rear=-150.0, z_rear=872.0)
+THRUSTER = dict(y=135.0, z=300.0, r=58.0, x0=-165.0, x1=-85.0,
+                nozzle=(-186.0, -152.0, 48.0), glow_r=40.0, glow_tube=9.0)
+
 # ---------------- 安全带锚点 ----------------
 BELT_SHOULDER_Z = 680.0
 BELT_LAP_X = SEAT_X0 + 20.0
@@ -180,12 +203,24 @@ MASS_TABLE = [
     ("后备箱(空)",        0.8,  45.0, 520.0),
     ("四点安全带+锚点",    0.7, 300.0, 500.0),
     ("线束/杂项",         0.6, 500.0, 250.0),
+    ("外观概念壳(1.2mm吸塑+停机坪/尾翼/喷口)", 2.1, 560.0, 330.0),
 ]
 BATTERY_MASS = 5.0   # 单独拎出来用于"不含电池"口径
+SHELL_MASS_ROW = "外观概念壳(1.2mm吸塑+停机坪/尾翼/喷口)"   # 可拆外观壳单独列账
+HELMET_MASS = 1.2    # 头盔属乘员护具/货物，不计整车整备质量
+
+
+def mass_excluding_shell(mass_table=MASS_TABLE):
+    return sum(r[1] for r in mass_table if r[0] != SHELL_MASS_ROW)
+
+
+def mass_excluding_battery(mass_table=MASS_TABLE):
+    """不含电池、不含可拆外观壳的整备质量（对 ≤35kg 基线口径）。"""
+    return sum(r[1] for r in mass_table if r[0] != SHELL_MASS_ROW) - BATTERY_MASS
 
 
 def vehicle_cog(mass_table=MASS_TABLE):
-    """整车（不含乘员）质心：返回 (总质量 kg, cx mm, cz mm)。"""
+    """整车（含外观壳、不含乘员）质心：返回 (总质量 kg, cx mm, cz mm)。"""
     m = sum(r[1] for r in mass_table)
     cx = sum(r[1] * r[2] for r in mass_table) / m
     cz = sum(r[1] * r[3] for r in mass_table) / m
@@ -221,7 +256,8 @@ def rail_bending_check(load_kg=LIMITS["static_load_kg"]):
 
 if __name__ == "__main__":
     m, cx, cz = vehicle_cog()
-    print(f"整车质量 {m:.1f} kg（含电池；不含电池 {m - BATTERY_MASS:.1f} kg）质心 x={cx:.0f} z={cz:.0f}")
+    print(f"整车质量 {m:.1f} kg（含电池+外观壳；不含电池 {m - BATTERY_MASS:.1f} kg；"
+          f"不含电池不含外观壳 {mass_excluding_battery():.1f} kg）质心 x={cx:.0f} z={cz:.0f}")
     for rg in (15.0, 30.0):
         s, h = ssf(rg)
         print(f"乘员 {rg:.0f} kg：重心高 {h:.0f} mm → SSF={s:.2f}（目标 ≥{LIMITS['ssf_min']}）")

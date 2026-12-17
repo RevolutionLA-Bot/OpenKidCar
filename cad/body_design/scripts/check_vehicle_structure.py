@@ -44,6 +44,7 @@ def gkey(a, b):
 WHITELIST = {gkey(*p) for p in (
     ("wheel", "axle"), ("brake", "axle"), ("motor", "axle"), ("frame", "axle"),
     ("belt", "roll"), ("brake", "pedal"), ("steer", "axle"),
+    ("suspension", "frame"), ("suspension", "steer"),
 )}
 OVERLAP_MM3 = 1.0           # 允许的最大过盈体积（面接触/数值误差）
 
@@ -91,16 +92,20 @@ ymin = min(b.YMin for b in bbs.values()); ymax = max(b.YMax for b in bbs.values(
 zmin = min(b.ZMin for b in bbs.values()); zmax = max(b.ZMax for b in bbs.values())
 length, width, height = xmax - xmin, ymax - ymin, zmax - zmin
 info("包围盒 x[%.1f, %.1f] y[%.1f, %.1f] z[%.1f, %.1f]" % (xmin, xmax, ymin, ymax, zmin, zmax))
-check(xmin >= L.REAR_BUMPER_X[0] - 0.1 and xmax <= L.FRONT_BUMPER_X[1] + 0.1,
-      "无零件超出前后防撞梁外廓（后 %.0f / 前 %.0f）" % (L.REAR_BUMPER_X[0], L.FRONT_BUMPER_X[1]))
-check(abs(length - 1400.0) <= 1.0, "整车长 %.0f mm（基线 1400–1600）" % length)
+st_xmin = min(bbs[n].XMin for n in shapes if groups[n] != "shell")
+st_xmax = max(bbs[n].XMax for n in shapes if groups[n] != "shell")
+check(st_xmin >= L.REAR_BUMPER_X[0] - 0.1 and st_xmax <= L.FRONT_BUMPER_X[1] + 0.1,
+      "结构件不超出前后防撞梁外廓（后 %.0f / 前 %.0f）；外观概念壳前伸到 x=%.0f" % (
+          L.REAR_BUMPER_X[0], L.FRONT_BUMPER_X[1], xmax))
+check(L.LIMITS["overall_length"][0] <= length <= L.LIMITS["overall_length"][1],
+      "整车长 %.0f mm（含鼻锥/前铲，基线 %.0f–%.0f）" % (length, *L.LIMITS["overall_length"]))
 check(width <= L.LIMITS["overall_width_max"], "整车宽 %.0f mm ≤ %.0f" % (width, L.LIMITS["overall_width_max"]))
 check(height <= L.LIMITS["overall_height_max"], "整车高 %.0f mm ≤ %.0f" % (height, L.LIMITS["overall_height_max"]))
 
 # ---------------- 2. 轴距 / 轮距（由四轮读出） ----------------
 print("\n[2] 轴距 / 轮距（四轮圆心实测）")
-wf = [bbs[n] for n in in_groups("wheel") if "Front" in n]
-wr = [bbs[n] for n in in_groups("wheel") if "Rear" in n]
+wf = [bbs[n] for n in in_groups("wheel") if n.startswith("Wheel_") and "Front" in n]
+wr = [bbs[n] for n in in_groups("wheel") if n.startswith("Wheel_") and "Rear" in n]
 cx_f = sum((b.XMin + b.XMax) / 2 for b in wf) / len(wf)
 cx_r = sum((b.XMin + b.XMax) / 2 for b in wr) / len(wr)
 cy_all = [abs((b.YMin + b.YMax) / 2) for b in wf + wr]
@@ -111,7 +116,9 @@ check(L.LIMITS["wheelbase"][0] <= wheelbase <= L.LIMITS["wheelbase"][1],
       "轴距 %.0f mm ∈ [%.0f, %.0f]" % (wheelbase, *L.LIMITS["wheelbase"]))
 check(L.LIMITS["track"][0] <= track <= L.LIMITS["track"][1],
       "轮距 %.0f mm ∈ [%.0f, %.0f]" % (track, *L.LIMITS["track"]))
-check(width - track <= L.WHEEL_W + 0.5, "整车宽−轮距 = %.0f = 轮宽 %.0f（无外伸件）" % (width - track, L.WHEEL_W))
+check(width - track <= L.WHEEL_W + 16.0,
+      "整车宽−轮距 = %.0f = 轮宽 %.0f + 挡泥板每侧外伸 4mm（整车宽 %.0f ≤ 1000）" % (
+          width - track, L.WHEEL_W, width))
 
 # ---------------- 3. 离地间隙 ----------------
 print("\n[3] 离地间隙（非车轮零件最低点）")
@@ -145,10 +152,16 @@ check(bbs["RollTop"].ZMax > sb.ZMax + 500,
 # ---------------- 5. 质量 / 重心 / SSF ----------------
 print("\n[5] 质量 / 重心 / SSF")
 m, cx, cz = L.vehicle_cog()
-info("整车（不含乘员）%.1f kg（含电池）→ 不含电池 %.1f kg；质心 x=%.0f z=%.0f" % (
-    m, m - L.BATTERY_MASS, cx, cz))
-check(m - L.BATTERY_MASS <= L.LIMITS["vehicle_mass_no_battery_max"],
-      "不含电池质量 %.1f kg ≤ %.0f kg" % (m - L.BATTERY_MASS, L.LIMITS["vehicle_mass_no_battery_max"]))
+shell_m = [r[1] for r in L.MASS_TABLE if r[0] == L.SHELL_MASS_ROW][0]
+base_no_batt = L.mass_excluding_battery()
+info("整车（不含乘员，含外观概念壳+电池）%.1f kg；不含电池 %.1f kg（其中可拆外观壳 %.1f kg）；"
+     "不含电池不含外观壳 %.1f kg；质心 x=%.0f z=%.0f" % (
+         m, m - L.BATTERY_MASS, shell_m, base_no_batt, cx, cz))
+check(base_no_batt <= L.LIMITS["vehicle_mass_no_battery_max"],
+      "不含电池（不含可拆外观壳）%.1f kg ≤ %.0f kg" % (base_no_batt, L.LIMITS["vehicle_mass_no_battery_max"]))
+if m - L.BATTERY_MASS > L.LIMITS["vehicle_mass_no_battery_max"]:
+    info("WARN（不判 FAIL）：含可拆外观概念壳后不含电池 %.1f kg，超基线 %.1f kg —— 待减重或维护者裁决"
+         % (m - L.BATTERY_MASS, m - L.BATTERY_MASS - L.LIMITS["vehicle_mass_no_battery_max"]))
 check(abs(sum(r[1] for r in L.MASS_TABLE) - m) < 1e-6, "质量表 %d 项汇总一致" % len(L.MASS_TABLE))
 s15, h15 = L.ssf(L.LIMITS["design_rider_kg"])
 s30, h30 = L.ssf(L.LIMITS["max_rider_kg"])

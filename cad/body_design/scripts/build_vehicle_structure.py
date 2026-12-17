@@ -91,10 +91,37 @@ for side, st in ((1, "L"), (-1, "R")):
     y0 = side * L.KINGPIN_Y if side > 0 else -(L.TRACK / 2 + L.WHEEL_W / 2)
     cyl_y(f"Axle_Front_{st}", L.AXLE_R, L.FRONT_AXLE_X, y0, L.WHEEL_R,
           L.FRONT_STUB_LEN, "axle")
+def build_wheel(tag, st, side, x):
+    """14 寸轮：空心胎圈（外径 R、内径 124）+ 金唇/辐条/轮毂 + 红桶 + 中心盖。"""
+    R, W = L.WHEEL_R, L.WHEEL_W
+    yc = side * L.TRACK / 2
+    y_in = side * (L.TRACK / 2 - W / 2)
+    y_out = side * (L.TRACK / 2 + W / 2)
+    y0 = yc - W / 2
+    tire = Part.makeCylinder(R, W, Vector(x, y0, R), Vector(0, 1, 0)).cut(
+        Part.makeCylinder(124.0, W, Vector(x, y0, R), Vector(0, 1, 0)))
+    add(f"Wheel_{tag}_{st}", tire, "wheel")
+
+    def cyb(r, ya, yb):
+        return Part.makeCylinder(r, abs(yb - ya), Vector(x, min(ya, yb), R), Vector(0, 1, 0))
+
+    add(f"RimBarrel_{tag}_{st}", cyb(112.0, y_in + side * 6, y_out - side * 16).cut(
+        cyb(96.0, y_in + side * 6, y_out - side * 16)), "wheel")
+    add(f"RimBacking_{tag}_{st}", cyb(98.0, y_in + side * 8, y_in + side * 14), "wheel")
+    add(f"RimLip_{tag}_{st}", cyb(124.0, y_out - side * 16, y_out - side * 2).cut(
+        cyb(100.0, y_out - side * 16, y_out - side * 2)), "wheel")
+    y_sp = y_out - side * 16
+    for i in range(5):
+        sp = Part.makeBox(14, 12, 90, Vector(x - 7, min(y_sp, y_sp - side * 12), R + 24))
+        sp.rotate(Vector(x, y_sp, R), Vector(0, 1, 0), 72.0 * i + 18.0)
+        add(f"RimSpoke_{tag}_{st}_{i}", sp, "wheel")
+    add(f"RimHub_{tag}_{st}", cyb(30.0, y_out - side * 30, y_out - side * 4), "wheel")
+    add(f"RimCap_{tag}_{st}", cyb(15.0, y_out - side * 4, y_out), "wheel")
+
+
 for tag, x in (("Front", L.FRONT_AXLE_X), ("Rear", L.REAR_AXLE_X)):
     for side, st in ((1, "L"), (-1, "R")):
-        y0 = side * L.TRACK / 2 - L.WHEEL_W / 2
-        cyl_y(f"Wheel_{tag}_{st}", L.WHEEL_R, x, y0, L.WHEEL_R, L.WHEEL_W, "wheel")
+        build_wheel(tag, st, side, x)
 
 # ================= 3. 转向：主销 / 转向节 / 拉杆 / 摇臂 / 转向柱 / 方向盘 =================
 for side, st in ((1, "L"), (-1, "R")):
@@ -143,6 +170,12 @@ for side, st in ((1, "L"), (-1, "R")):
         L.SEAT_X0, side * 120 - 15, L.SEAT_Z - 12, "seat")
     box(f"SeatPost_{st}", L.RAIL, L.RAIL, L.SEAT_Z - 12 - (L.RAIL_Z + L.RAIL),
         L.SEAT_POST_X, side * L.RAIL_Y - L.RAIL / 2, L.RAIL_Z + L.RAIL, "seat")
+# 桶椅造型：座垫侧翼、靠背侧翼、头枕、四点式安全带织带
+box("SeatHeadrest", 50, 140, 60, 240, -70, L.BACK_TOP_Z, "seat")
+for side, st in ((1, "L"), (-1, "R")):
+    box(f"SeatBolsterBase_{st}", 250, 28, 62, 295, side_y0(side, 122, 150), L.SEAT_Z + L.SEAT_T, "seat")
+    box(f"SeatBolsterBack_{st}", 30, 30, 250, L.BACK_X1, side_y0(side, 118, 148), 430, "seat")
+    rod(f"SeatHarness_{st}", 9, (L.BACK_X1 + 3, side * 55, 690), (470, side * 45, L.SEAT_Z + L.SEAT_T + 8), "seat")
 # 安全带下锚点（座椅两侧，2 个，贴座垫侧面）
 for side, st in ((1, "L"), (-1, "R")):
     box(f"SeatBeltLap_{st}", 20, 20, 12, L.BELT_LAP_X,
@@ -191,8 +224,18 @@ for side, st in ((1, "L"), (-1, "R")):
     y0 = side_y0(side, bd / 2, L.RAIL_Y)
     box(f"BatteryHanger_{st}", 40, L.RAIL_Y - bd / 2, 8, L.BATT_HANGER_X[0],
         y0, L.RAIL_Z + L.RAIL, "battery")
-box("Trunk", L.TRUNK_X1 - L.TRUNK_X0, 2 * L.TRUNK_HALF_Y, L.TRUNK_Z1 - L.TRUNK_Z0,
+# 头盔仓：开口箱体（底板 + 前后左右四壁，壁厚 12），仓内放头盔（球 + 面罩）
+_tw = L.TRUNK_WALL
+box("TrunkFloor", L.TRUNK_X1 - L.TRUNK_X0, 2 * L.TRUNK_HALF_Y, _tw,
     L.TRUNK_X0, -L.TRUNK_HALF_Y, L.TRUNK_Z0, "trunk")
+box("TrunkWallRear", _tw, 2 * L.TRUNK_HALF_Y, L.TRUNK_Z1 - L.TRUNK_Z0,
+    L.TRUNK_X0, -L.TRUNK_HALF_Y, L.TRUNK_Z0, "trunk")
+box("TrunkWallFront", _tw, 2 * L.TRUNK_HALF_Y, L.TRUNK_Z1 - L.TRUNK_Z0,
+    L.TRUNK_X1 - _tw, -L.TRUNK_HALF_Y, L.TRUNK_Z0, "trunk")
+for side, st in ((1, "L"), (-1, "R")):
+    box(f"TrunkWall_{st}", L.TRUNK_X1 - L.TRUNK_X0 - 2 * _tw, _tw,
+        L.TRUNK_Z1 - L.TRUNK_Z0, L.TRUNK_X0 + _tw,
+        side_y0(side, L.TRUNK_HALF_Y - _tw, L.TRUNK_HALF_Y), L.TRUNK_Z0, "trunk")
 # 后备箱立柱：落在 x=-75 后横梁上（y=±125，在箱底 ±150 内）
 for side, st in ((1, "L"), (-1, "R")):
     box(f"TrunkPost_{st}", L.RAIL, L.RAIL, L.TRUNK_Z0 - (L.RAIL_Z + L.RAIL),
@@ -257,6 +300,122 @@ box("DashboardBeam", bw_, bd_, bh_, bx_, by_, bz_, "dash")
 for side, st in ((1, "L"), (-1, "R")):
     box(f"DashboardPost_{st}", 20, 20, L.DASH_Z - (L.RAIL_Z + L.RAIL), L.DASH_POST_X,
         side * L.DASH_POST_Y - 10, L.RAIL_Z + L.RAIL, "dash")
+box("DashScreenBezel", 10, 78, 50, 760, -39, L.DASH_Z + 70, "dash")
+box("DashScreen", 4, 64, 36, 756, -32, L.DASH_Z + 77, "dash")
+
+# ================= 12. 外观概念层（非承重，参考 media/宣传物料/ 红金效果图）=================
+import math
+
+
+def loft_x(stations):
+    """沿 X 放样的闭合截面：[(x, y_half_bottom, z_bottom, y_half_top, z_top), ...]。"""
+    wires = []
+    for x, wb, zb, wt, zt in stations:
+        pts = [(-wb, zb), (wb, zb), (wt, zt), (-wt, zt)]
+        wires.append(Part.makePolygon([Vector(x, y, z) for y, z in pts] +
+                                      [Vector(x, pts[0][0], pts[0][1])]))
+    return Part.makeLoft(wires, True, True)
+
+
+# 前鼻锥罩（盖住电控仓上方，底面 330 距仓顶 320 留 10mm；前伸到 x=1240）
+add("ShellNose", loft_x([
+    (L.NOSE_X0, 170, 300, 150, 460),
+    (845.0, 160, 330, 145, 460),
+    (1118.0, 120, 330, 95, 395),
+    (1150.0, 100, 270, 75, 345),
+    (L.NOSE_X1, 30, 185, 18, 225),
+]), "shell")
+# 鼻锥金色中脊条
+add("ShellNoseStripe", loft_x([
+    (L.NOSE_X0, 16, 458, 16, 466),
+    (845.0, 16, 458, 16, 466),
+    (1118.0, 16, 393, 16, 401),
+    (1150.0, 16, 343, 16, 351),
+    (L.NOSE_X1, 16, 223, 16, 231),
+]), "shell")
+# 前铲（金色/黑底，x 1150..1245，z 148..160）
+_sx0, _sx1, _sy = L.SPLITTER
+box("ShellSplitter", _sx1 - _sx0, 2 * _sy, 12, _sx0, -_sy, 148, "shell")
+# 前大灯（自发光灯条，贴在鼻锥前侧两翼）
+for side, st in ((1, "L"), (-1, "R")):
+    box(f"ShellHeadLight_{st}", 64, 30, 12, 1162, side_y0(side, 58, 88), 236, "shell")
+# 前鼻锥支座：落在电控仓托板（x 865..895）顶面 z=156 → 鼻锥底面 330
+for side, st in ((1, "L"), (-1, "R")):
+    box(f"ShellNoseMount_{st}", 16, 16, 330 - 156, 879,
+        side_y0(side, 200, 216), 156, "shell")
+
+# 侧箱（放样，左侧 + 镜像右侧）+ 侧蓝色灯带 + 支座
+_pod_l = None
+_wires = []
+for x, y0, y1, z0, z1 in L.POD_SECTIONS:
+    pts = [(y0, z0), (y1, z0), (y1, z1), (y0, z1)]
+    _wires.append(Part.makePolygon([Vector(x, y, z) for y, z in pts] +
+                                   [Vector(x, pts[0][0], pts[0][1])]))
+_pod_l = Part.makeLoft(_wires, True, True)
+add("ShellSidePod_L", _pod_l, "shell")
+add("ShellSidePod_R", _pod_l.mirror(Vector(0, 0, 0), Vector(0, 1, 0)), "shell")
+for side, st in ((1, "L"), (-1, "R")):
+    box(f"ShellSideLed_{st}", 160, 8, 12, 540, side_y0(side, 356, 364), 296, "shell")
+    box(f"ShellPodMount_{st}", 30, 46, 10, 470, side_y0(side, 240, 286), L.RAIL_Z + L.RAIL, "shell")
+
+# 挡泥板（半环：外柱 − 内柱，再切掉 z<190）
+for tag, wx, r_in, r_out in (("Front", L.FRONT_AXLE_X, *L.FENDER_FRONT),
+                             ("Rear", L.REAR_AXLE_X, *L.FENDER_REAR)):
+    for side, st in ((1, "L"), (-1, "R")):
+        y0 = side * L.TRACK / 2 - 44
+        outer = Part.makeCylinder(r_out, 88, Vector(wx, y0, L.WHEEL_R), Vector(0, 1, 0))
+        inner = Part.makeCylinder(r_in, 88, Vector(wx, y0, L.WHEEL_R), Vector(0, 1, 0))
+        keep = Part.makeBox(2 * r_out + 20, 88, r_out + 20,
+                            Vector(wx - r_out - 10, y0, L.FENDER_CUT_Z))
+        add(f"ShellFender_{tag}_{st}", outer.cut(inner).common(keep), "shell")
+
+# 无人机停机坪（坐在头盔仓口 z=640 上）：红圆盘 + 白环 + 白色 "H"（干杯一号徽标）
+_px, _py = L.PAD_CENTER
+add("PadBase", Part.makeCylinder(L.PAD_R, 14, Vector(_px, _py, L.TRUNK_Z1), Vector(0, 0, 1)), "shell")
+add("PadRing", Part.makeCylinder(132, 6, Vector(_px, _py, 654), Vector(0, 0, 1)).cut(
+    Part.makeCylinder(110, 6, Vector(_px, _py, 654), Vector(0, 0, 1))), "shell")
+box("PadH_L", 14, 76, 6, _px - 35, -38, 654, "shell")
+box("PadH_R", 14, 76, 6, _px + 21, -38, 654, "shell")
+box("PadH_C", 42, 14, 6, _px - 21, -7, 654, "shell")
+
+# 头盔 + 深色面罩（放在头盔仓内）
+add("Helmet", Part.makeSphere(L.HELMET_R, Vector(*L.HELMET_CENTER)), "shell")
+add("HelmetVisor", Part.makeSphere(L.HELMET_R + 2.0, Vector(*L.HELMET_CENTER)).common(
+    Part.makeBox(100, 128, 68, Vector(L.HELMET_CENTER[0] + 10, -64, L.HELMET_CENTER[2] - 30))), "shell")
+
+# 双垂尾（放样楔形板，坐在头盔仓顶面 y 143..167）
+_fin_pts = [(-86.0, 640.0), (45.0, 640.0), (-55.0, 905.0), (-150.0, 872.0)]
+for side, st in ((1, "L"), (-1, "R")):
+    y0 = side_y0(side, 143.0, 167.0)
+    wire = Part.makePolygon([Vector(x, y0, z) for x, z in _fin_pts] +
+                            [Vector(_fin_pts[0][0], y0, _fin_pts[0][1])])
+    add(f"ShellFin_{st}", Part.Face(wire).extrude(Vector(0, 24, 0)), "shell")
+
+# 尾部双 LED 喷口：筒体 + 黑喷管 + 自发光蓝环
+_t = L.THRUSTER
+for side, st in ((1, "L"), (-1, "R")):
+    cy = side * _t["y"]
+    add(f"ShellThruster_{st}", Part.makeCylinder(_t["r"], _t["x1"] - _t["x0"],
+        Vector(_t["x0"], cy, _t["z"]), Vector(1, 0, 0)), "shell")
+    add(f"ShellThrusterNozzle_{st}", Part.makeCylinder(_t["nozzle"][2], _t["nozzle"][1] - _t["nozzle"][0],
+        Vector(_t["nozzle"][0], cy, _t["z"]), Vector(1, 0, 0)), "shell")
+    add(f"ShellThrusterGlow_{st}", Part.makeTorus(_t["glow_r"], _t["glow_tube"],
+        Vector(_t["nozzle"][0] + 2, cy, _t["z"]), Vector(1, 0, 0)), "shell")
+
+# 尾灯（头盔仓后壁外侧，红色自发光）
+for side, st in ((1, "L"), (-1, "R")):
+    box(f"ShellTailLight_{st}", 6, 64, 14, L.TRUNK_X0 - 6, side_y0(side, 60, 124), 560, "shell")
+
+# ================= 13. 前悬架（绞牙减震：纵梁顶 → 主销上段，仅前轮）=================
+for side, st in ((1, "L"), (-1, "R")):
+    p_up = Vector(L.FRONT_AXLE_X, side * 248.0, 152.0)
+    p_low = Vector(L.FRONT_AXLE_X, side * 380.0, 240.0)
+    rod(f"SuspensionShock_{st}", 10, tuple(p_up), tuple(p_low), "suspension")
+    axis = p_low - p_up
+    n = Vector(axis); n.normalize()
+    for i in range(6):
+        c = p_up + axis * (0.28 + 0.10 * i)
+        add(f"SuspensionSpring_{st}_{i}", Part.makeTorus(21.0, 5.5, c, n), "suspension")
 
 # ================= 导出 =================
 export_model(doc, OUT, "vehicle_structure", shapes, stl_deflection=0.8)
