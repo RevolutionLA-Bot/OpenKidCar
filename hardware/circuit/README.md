@@ -104,6 +104,6 @@
 
 - 低电流 24V 控制板：J1 24V_IN、J2 ESTOP（常闭自锁急停）、J3 CONTACTOR（24V 线圈）、J4 24V_SENSE（到传感器保护板 J2）。
 - D1 1N4007 为接触器线圈续流；急停硬件链路不经过 MCU。
-- **30A 主回路不经过本板**；主回路仍用板外 12AWG、30A 慢断保险与接触器主触点。
+- **30A 主回路不经过本板**；主回路仍用板外 **10AWG**、30A 慢断保险与接触器主触点。
 - 原理图 PDF：[`OpenKidCar_SafetyBoard_schematic.pdf`](OpenKidCar_SafetyBoard_schematic.pdf)；BOM：[`OpenKidCar_SafetyBoard_BOM.csv`](OpenKidCar_SafetyBoard_BOM.csv)。
 - PCB 70×50 mm，**DRC：0 error 级违例 / 0 未连接 / 0 原理图不一致**（另有 `lib_footprint_mismatch` warning，是板内封装与库副本不一致，main 上未改动的板子同样有，不影响制造），ERC 0 错误。
