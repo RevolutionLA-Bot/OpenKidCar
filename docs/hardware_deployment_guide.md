@@ -129,7 +129,7 @@ pio run -e mega2560 -t upload    # 烧录（USB 连 Arduino）
 # 也可用 Arduino IDE：打开 src/main.cpp，选板子 Mega 2560，点上传
 ```
 
-烧录成功：小脑会发 `READY:V0.5`。⚠️ **它走 `Serial1`（D18/D19），USB 串口监视器看不到**，要用接在 Serial1 上的调试线、或用大脑端（`python -m car_brain.app --port ...`）确认。
+烧录成功：小脑会发 `READY:V0.6`。⚠️ **它走 `Serial1`（D18/D19），USB 串口监视器看不到**，要用接在 Serial1 上的调试线、或用大脑端（`python -m car_brain.app --port ...`）确认。
 
 ---
 
@@ -162,7 +162,7 @@ export OPENKIDCAR_PASSWORD=你的密码
 
 | # | 测试 | 预期 | 命令/操作 |
 |---|---|---|---|
-| 1 | 小脑就绪 | 大脑端收到 `READY:V0.5` | 烧录后用大脑端连接（**不是** USB 串口监视器：READY 走 Serial1） |
+| 1 | 小脑就绪 | 大脑端收到 `READY:V0.6` | 烧录后用大脑端连接（**不是** USB 串口监视器：READY 走 Serial1） |
 | 2 | 串口通信 | 大脑收到 PONG | 启动 twin_server 看日志 |
 | 3 | 大灯开关 | D2 灯亮/灭 | 网页点"大灯" |
 | 4 | 油门 | D9 PWM 变化、速度上升 | 踩 A0 物理油门踏板 |

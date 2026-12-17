@@ -3,6 +3,7 @@
 // 使用 PlatformIO 自带的 Unity 框架
 // ============================================================
 
+#include <stdio.h>
 #include <string.h>
 
 #include <unity.h>
@@ -55,7 +56,16 @@ bool test_failsafe_active(bool link_ok, unsigned long now_ms,
 bool test_failsafe_now(void);
 void test_boot(void);
 void test_loop_once(void);
+void test_seq_reset(void);
 void test_reset(void);
+}
+
+// 链路类命令（PING/STATUS/GEAR/EBRK）现在必须带滚动序号（#19.5）
+static int g_test_seq = 0;
+static const char* with_seq(const char* value) {
+  static char buf[40];
+  snprintf(buf, sizeof(buf), "%s:%d", value, ++g_test_seq);
+  return buf;
 }
 
 void setUp(void) { test_reset(); }
@@ -182,21 +192,21 @@ void test_decode_noise_robust(void) {
 // 验证 handle_command 对 GEAR/LIGHT/STRIP/TURN/MUTE/EBRK 等命令的处理
 // ============================================================
 void test_gear_set(void) {
-  test_handle_command("GEAR", "3");
+  test_handle_command("GEAR", with_seq("3"));
   TEST_ASSERT_EQUAL_INT(3, test_get_gear());
 }
 
 void test_gear_reverse(void) {
-  test_handle_command("GEAR", "-1");   // R 倒车
+  test_handle_command("GEAR", with_seq("-1"));   // R 倒车
   TEST_ASSERT_EQUAL_INT(-1, test_get_gear());
-  test_handle_command("GEAR", "0");    // 0 仍非法
+  test_handle_command("GEAR", with_seq("0"));    // 0 仍非法
   TEST_ASSERT_EQUAL_INT(-1, test_get_gear());
 }
 
 void test_gear_invalid(void) {
-  test_handle_command("GEAR", "5");  // 超出 1-4
+  test_handle_command("GEAR", with_seq("5"));  // 超出 1-4
   TEST_ASSERT_EQUAL_INT(1, test_get_gear());  // 保持默认
-  test_handle_command("GEAR", "0");
+  test_handle_command("GEAR", with_seq("0"));
   TEST_ASSERT_EQUAL_INT(1, test_get_gear());
 }
 
@@ -248,17 +258,17 @@ void test_brake(void) {
 }
 
 void test_ebrk(void) {
-  test_handle_command("EBRK", "ON");
+  test_handle_command("EBRK", with_seq("ON"));
   TEST_ASSERT_TRUE(test_get_ebrk());
   TEST_ASSERT_TRUE(test_get_brake());  // 急刹同时强制刹车
 }
 
 void test_ebrk_release(void) {
   // 先急刹再解除
-  test_handle_command("EBRK", "ON");
+  test_handle_command("EBRK", with_seq("ON"));
   TEST_ASSERT_TRUE(test_get_ebrk());
   TEST_ASSERT_TRUE(test_get_brake());
-  test_handle_command("EBRK", "OFF");
+  test_handle_command("EBRK", with_seq("OFF"));
   TEST_ASSERT_FALSE(test_get_ebrk());
   // #19.3：解除急刹**不再**误撤在先的刹车状态（BRAKE:ON 不会被 EBRK:OFF 撤掉）
   TEST_ASSERT_TRUE(test_get_brake());
@@ -409,12 +419,12 @@ void test_sensor_fault_cuts_power(void) {
 // #10 解除急刹后必须"等油门回零"，防家长一解除、孩子脚还踩着就窜出去
 // ============================================================
 void test_ebrk_release_waits_for_zero_throttle(void) {
-  test_handle_command("EBRK", "ON");
+  test_handle_command("EBRK", with_seq("ON"));
   TEST_ASSERT_TRUE(test_get_ebrk());
   bool latch = test_update_await_zero(false, test_get_ebrk(), false, 50);
   TEST_ASSERT_TRUE(latch);                    // 急刹期间锁存
 
-  test_handle_command("EBRK", "OFF");
+  test_handle_command("EBRK", with_seq("OFF"));
   TEST_ASSERT_FALSE(test_get_ebrk());
   latch = test_update_await_zero(latch, test_get_ebrk(), false, 50);
   TEST_ASSERT_TRUE(latch);                    // 已解除但油门还在 50% → 仍锁存
@@ -461,15 +471,15 @@ void test_gear_default_is_lowest(void) {
 
 void test_gear_change_requires_standstill(void) {
   hal_set_speed_override(10);                  // 行进中 10 km/h
-  test_handle_command("GEAR", "-1");
+  test_handle_command("GEAR", with_seq("-1"));
   TEST_ASSERT_EQUAL_INT(1, test_get_gear());   // R 档被拒
-  test_handle_command("GEAR", "3");
+  test_handle_command("GEAR", with_seq("3"));
   TEST_ASSERT_EQUAL_INT(1, test_get_gear());   // 3 档同样被拒
 
   hal_set_speed_override(0);                   // 静止
-  test_handle_command("GEAR", "-1");
+  test_handle_command("GEAR", with_seq("-1"));
   TEST_ASSERT_EQUAL_INT(-1, test_get_gear());
-  test_handle_command("GEAR", "3");
+  test_handle_command("GEAR", with_seq("3"));
   TEST_ASSERT_EQUAL_INT(3, test_get_gear());
 
   hal_set_speed_override(-1);                  // 取消覆盖
@@ -481,7 +491,7 @@ void test_gear_survives_power_cycle(void) {
   TEST_ASSERT_EQUAL_INT(1, test_get_gear());   // 首次上电 = 最低档
 
   hal_set_speed_override(0);
-  test_handle_command("GEAR", "3");            // 家长设 3 档
+  test_handle_command("GEAR", with_seq("3"));            // 家长设 3 档
   TEST_ASSERT_EQUAL_INT(3, test_get_gear());
   hal_set_speed_override(-1);
 
@@ -519,7 +529,7 @@ void test_link_established_by_first_valid_frame(void) {
   TEST_ASSERT_TRUE(test_failsafe_now());        // 上电即失效安全
 
   char frame[FRAME_MAX_LEN];
-  size_t n = frame_encode("PING", "", frame, sizeof(frame));
+  size_t n = frame_encode("PING", "1", frame, sizeof(frame));
   TEST_ASSERT_GREATER_THAN(0, n);
   test_feed_serial(frame);
   TEST_ASSERT_TRUE(test_link_ok());             // 第一帧有效帧建立链路
@@ -597,19 +607,19 @@ void test_voltage_flicker_latches_once(void) {
 // #19.2 轮速失效：油门踩着却连续 1 秒零脉冲 → 故障位 + 降到最低档
 // ============================================================
 void test_wheel_sensor_fault_drops_gear(void) {
-  test_handle_command("GEAR", "3");
+  test_handle_command("GEAR", with_seq("3"));
   TEST_ASSERT_EQUAL_INT(3, test_get_gear());
   TEST_ASSERT_FALSE(test_wheel_fault_step(50, 0, true, 0));      // 开始计时
   TEST_ASSERT_FALSE(test_wheel_fault_step(50, 0, true, 500));    // 未满 1 秒
   TEST_ASSERT_TRUE(test_wheel_fault_step(50, 0, true, 1000));    // 满 1 秒 → 故障
   TEST_ASSERT_EQUAL_INT(1, test_get_gear());                     // 降到最低档
   // 故障期间拒绝换档（不再"ACK:OK 后被静默改回"）
-  test_handle_command("GEAR", "3");
+  test_handle_command("GEAR", with_seq("3"));
   TEST_ASSERT_EQUAL_STRING("ERR:WHEEL_FAULT", test_last_ack());
   TEST_ASSERT_EQUAL_INT(1, test_get_gear());
   // 传感器恢复有脉冲 → 自动清故障，之后可以正常换档
   TEST_ASSERT_FALSE(test_wheel_fault_step(50, 5, true, 2000));
-  test_handle_command("GEAR", "3");
+  test_handle_command("GEAR", with_seq("3"));
   TEST_ASSERT_EQUAL_INT(3, test_get_gear());
 
   // 有脉冲就重新计时，不会误报
@@ -625,7 +635,7 @@ void test_wheel_sensor_fault_drops_gear(void) {
 // #19 高危误报：动力**没有**被请求时（失效安全/急刹/刹车/等油门回零），
 // 车本来就不动，孩子踩着油门 5 秒也不得判轮速失效、档位不得被改
 void test_wheel_fault_requires_drive_requested(void) {
-  test_handle_command("GEAR", "3");
+  test_handle_command("GEAR", with_seq("3"));
   for (unsigned long t = 0; t <= 5000; t += 100) {
     TEST_ASSERT_FALSE(test_wheel_fault_step(80, 0, false, t));
   }
@@ -666,22 +676,22 @@ void test_tx_drop_is_counted_and_reported(void) {
 // #19.3 急刹三方活锁：按钮按着时远程解除无效；EBRK:OFF 不撤 BRAKE
 // ============================================================
 void test_ebrk_remote_release_blocked_by_button(void) {
-  test_handle_command("EBRK", "ON");
+  test_handle_command("EBRK", with_seq("ON"));
   TEST_ASSERT_TRUE(test_get_ebrk());
   test_set_ebrk_btn_held(true);                 // 本地自锁按钮还按着
-  test_handle_command("EBRK", "OFF");
+  test_handle_command("EBRK", with_seq("OFF"));
   TEST_ASSERT_TRUE(test_get_ebrk());            // 拒绝解除
   TEST_ASSERT_EQUAL_STRING("ERR:EBRK_BTN_HELD", test_last_ack());
   test_set_ebrk_btn_held(false);                // 按钮松开
-  test_handle_command("EBRK", "OFF");
+  test_handle_command("EBRK", with_seq("OFF"));
   TEST_ASSERT_FALSE(test_get_ebrk());           // 这时才允许解除
 }
 
 void test_ebrk_off_does_not_clear_brake(void) {
   test_handle_command("BRAKE", "ON");
   TEST_ASSERT_TRUE(test_get_brake());
-  test_handle_command("EBRK", "ON");
-  test_handle_command("EBRK", "OFF");
+  test_handle_command("EBRK", with_seq("ON"));
+  test_handle_command("EBRK", with_seq("OFF"));
   TEST_ASSERT_FALSE(test_get_ebrk());
   TEST_ASSERT_TRUE(test_get_brake());           // BRAKE:ON 仍为真
 }
@@ -690,15 +700,15 @@ void test_ebrk_off_does_not_clear_brake(void) {
 // #19.4 参数解析：整串严格比对，非法一律 INVALID_ARG 且状态不变
 // ============================================================
 void test_strict_argument_parsing(void) {
-  test_handle_command("GEAR", "2");
+  test_handle_command("GEAR", with_seq("2"));
   TEST_ASSERT_EQUAL_INT(2, test_get_gear());
-  test_handle_command("GEAR", "2abc");
+  test_handle_command("GEAR", with_seq("2abc"));
   TEST_ASSERT_EQUAL_STRING("ERR:INVALID_ARG", test_last_ack());
   TEST_ASSERT_EQUAL_INT(2, test_get_gear());
-  test_handle_command("GEAR", " 3");
+  test_handle_command("GEAR", with_seq(" 3"));
   TEST_ASSERT_EQUAL_STRING("ERR:INVALID_ARG", test_last_ack());
   TEST_ASSERT_EQUAL_INT(2, test_get_gear());
-  test_handle_command("GEAR", "3.9");
+  test_handle_command("GEAR", with_seq("3.9"));
   TEST_ASSERT_EQUAL_STRING("ERR:INVALID_ARG", test_last_ack());
   TEST_ASSERT_EQUAL_INT(2, test_get_gear());
 
@@ -720,10 +730,10 @@ void test_strict_argument_parsing(void) {
   TEST_ASSERT_EQUAL_INT(90, test_get_steer());
 
   // EBRK 非法参数：导向安全侧（仍然急刹），但必须回 INVALID_ARG（#19.4）
-  test_handle_command("EBRK", "MAYBE");
+  test_handle_command("EBRK", with_seq("MAYBE"));
   TEST_ASSERT_EQUAL_STRING("ERR:INVALID_ARG", test_last_ack());
   TEST_ASSERT_TRUE(test_get_ebrk());
-  test_handle_command("EBRK", "OFF");
+  test_handle_command("EBRK", with_seq("OFF"));
 
   // STRIP 严格解析："1abc" 必须被拒
   int mode = -1, bright = 0;
@@ -753,7 +763,7 @@ void test_noise_stream_does_not_refresh_heartbeat(void) {
 
   // 对照：一条合法 PING 立刻建立链路
   char frame[FRAME_MAX_LEN + 1];
-  frame_encode("PING", "", frame, sizeof(frame));
+  frame_encode("PING", "1", frame, sizeof(frame));
   test_feed_serial_at(frame, 61000);
   TEST_ASSERT_TRUE(test_link_ok());
 }
@@ -772,10 +782,14 @@ void test_non_link_command_does_not_refresh_heartbeat(void) {
 // ============================================================
 void test_glued_frames_resync(void) {
   // 丢一个换行：两帧粘在一起
-  const char* glued = "#LIGHT:ON;CK:B7#PING;CK:1F\n";
+  char ping[FRAME_MAX_LEN + 1];
+  size_t n = frame_encode("PING", "1", ping, sizeof(ping));
+  TEST_ASSERT_GREATER_THAN(0, n);
+  char glued[FRAME_MAX_LEN * 2];
+  snprintf(glued, sizeof(glued), "#LIGHT:ON;CK:B7%s", ping);
   test_feed_serial_at(glued, 1000);
   TEST_ASSERT_TRUE(test_link_ok());                   // 第二帧被正确解析
-  TEST_ASSERT_EQUAL_INT(12, test_last_frame_len());   // 只处理了 PING 那一帧
+  TEST_ASSERT_EQUAL_INT((int)n, test_last_frame_len());  // 只处理了 PING 那一帧
 }
 
 void test_partial_frame_times_out(void) {
@@ -802,6 +816,47 @@ void test_128_byte_frame_accepted(void) {
   test_feed_serial_at(frame, 1000);
   TEST_ASSERT_EQUAL_INT(128, test_last_frame_len());  // 接收端也没有把它当超长丢掉
   TEST_ASSERT_EQUAL_STRING("ERR:UNKNOWN", test_last_ack());
+}
+
+
+// ============================================================
+// #19.5 防重放：链路命令的序号必须严格递增，重放/倒退一律拒绝
+// ============================================================
+void test_replay_is_rejected(void) {
+  // 递增序号被接受
+  test_handle_command("GEAR", "2:10");
+  TEST_ASSERT_EQUAL_STRING("OK", test_last_ack());
+  TEST_ASSERT_EQUAL_INT(2, test_get_gear());
+  // 重放同一序号 → REPLAY，状态不变
+  test_handle_command("GEAR", "3:10");
+  TEST_ASSERT_EQUAL_STRING("ERR:REPLAY", test_last_ack());
+  TEST_ASSERT_EQUAL_INT(2, test_get_gear());
+  // 序号倒退 → REPLAY
+  test_handle_command("GEAR", "3:9");
+  TEST_ASSERT_EQUAL_STRING("ERR:REPLAY", test_last_ack());
+  TEST_ASSERT_EQUAL_INT(2, test_get_gear());
+  // 递增 → 接受
+  test_handle_command("GEAR", "3:11");
+  TEST_ASSERT_EQUAL_STRING("OK", test_last_ack());
+  TEST_ASSERT_EQUAL_INT(3, test_get_gear());
+  // EBRK 重放同样被拒
+  test_handle_command("EBRK", "ON:11");
+  TEST_ASSERT_EQUAL_STRING("ERR:REPLAY", test_last_ack());
+}
+
+// PING 重放不得重新建立链路（否则录一条 PING 就能永久喂狗）
+void test_replayed_ping_does_not_feed_watchdog(void) {
+  char frame[FRAME_MAX_LEN + 1];
+  frame_encode("PING", "5", frame, sizeof(frame));
+  test_feed_serial(frame);
+  TEST_ASSERT_TRUE(test_link_ok());
+  // 同一个序号再来一次
+  test_feed_serial(frame);
+  TEST_ASSERT_EQUAL_STRING("ERR:REPLAY", test_last_ack());
+  // 递增序号才被接受
+  frame_encode("PING", "6", frame, sizeof(frame));
+  test_feed_serial(frame);
+  TEST_ASSERT_TRUE(test_link_ok());
 }
 
 int main(void) {
@@ -863,6 +918,8 @@ int main(void) {
   RUN_TEST(test_glued_frames_resync);
   RUN_TEST(test_partial_frame_times_out);
   RUN_TEST(test_128_byte_frame_accepted);
+  RUN_TEST(test_replay_is_rejected);
+  RUN_TEST(test_replayed_ping_does_not_feed_watchdog);
   RUN_TEST(test_watchdog_enabled_by_init);
   RUN_TEST(test_loop_kicks_watchdog);
   RUN_TEST(test_gear_default_is_lowest);

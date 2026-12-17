@@ -77,6 +77,8 @@ class CerebellumSim:
         self._overspeed_cuts = 0  # 累计"超速断油"次数（验证用）
         self._battery = 100.0     # 电池 SOC（0-100%），由小脑 ADC 侧模拟
         self._ready = False
+        # 链路类命令的滚动序号（与固件同口径的防重放，#19.5）
+        self._last_seq = None
 
     def snapshot(self) -> dict:
         """状态快照（单一事实源）：后端只认这个字典。"""
@@ -137,7 +139,7 @@ class CerebellumSim:
             self.link.receive()
             return
         if not self._ready:
-            self.link.send(C.READY, "V0.5")
+            self.link.send(C.READY, "V0.6")
             self._ready = True
         frame = self.link.receive()
         if frame:
@@ -146,9 +148,32 @@ class CerebellumSim:
             self._t10 = int(time.time() * 10)
             self._report()
 
+    def _seq_ok(self, seq_text: str) -> bool:
+        """序号必须严格递增（允许 16 位回绕）；重放/倒退一律拒绝（#19.5）。"""
+        try:
+            seq = int(seq_text)
+        except (TypeError, ValueError):
+            return False
+        if not 0 <= seq <= 65535:
+            return False
+        if self._last_seq is None:
+            self._last_seq = seq
+            return True
+        diff = (seq - self._last_seq) % 65536
+        if diff == 0 or diff > 32768:
+            return False
+        self._last_seq = seq
+        return True
+
+    def _ack_err(self, reason: str):
+        self.link.send(C.ACK, f"ERR:{reason}")
+
     def _handle(self, frame):
         cmd, params = frame
         if cmd == C.PING:
+            if not self._seq_ok(params):
+                self._ack_err("REPLAY")
+                return
             if not self._drop_pings:     # 模拟失联：不回 PONG
                 self.link.send(C.PONG)
         elif cmd == C.LIGHT:
@@ -168,7 +193,15 @@ class CerebellumSim:
             self.mute = (params == "ON")
             self._ack()
         elif cmd == C.GEAR:
-            v = int(params)
+            value, _, seq = params.partition(":")
+            if not self._seq_ok(seq):
+                self._ack_err("REPLAY")
+                return
+            try:
+                v = int(value)
+            except ValueError:
+                self._ack_err("INVALID_ARG")
+                return
             if v == -1 or (1 <= v <= 4):   # -1=R倒车, 1-4前进
                 self.gear = v
             self._ack()
@@ -182,7 +215,14 @@ class CerebellumSim:
             self.ebrk = False
             self._ack()
         elif cmd == C.EBRK:
-            self.ebrk = (params == "ON")
+            value, _, seq = params.partition(":")
+            if not self._seq_ok(seq):
+                self._ack_err("REPLAY")
+                return
+            if value not in ("ON", "OFF"):
+                self._ack_err("INVALID_ARG")
+                return
+            self.ebrk = (value == "ON")
             self.brake = 100 if self.ebrk else 0
             self._ack()
 

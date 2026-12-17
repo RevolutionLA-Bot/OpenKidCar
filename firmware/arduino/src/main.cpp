@@ -82,6 +82,7 @@ static protection::ProtectionState g_prot;   // 确认/迟滞/锁存状态
 static const int WHEEL_FAULT_THROTTLE_PCT = 20;
 static const unsigned long WHEEL_FAULT_MS = 1000;
 static unsigned long g_tx_drops = 0;   // 上行丢帧累计（#27.1）
+static unsigned long g_feed_now_ms = 0;   // 当前喂入字节的时间戳（单测可指定）
 
 // 轮速失效看门狗（纯状态，drive_motor 与单测共用同一个判定函数）
 struct WheelWatch {
@@ -237,6 +238,41 @@ static uint8_t compute_faults(uint8_t prot_latched, bool wheel_fault, bool tx_dr
   return f;
 }
 
+// 链路类命令的滚动序号（防重放，#19.5）：重放一条历史 PING 就能永久喂狗，
+// 失效安全等于失效。序号放在命令参数里，帧格式与 CRC 向量不变。
+static uint16_t g_last_seq = 0;
+static bool g_seq_seen = false;
+
+static void link_refresh(void) {
+  g_last_cmd_ms = g_feed_now_ms;
+  g_link_ok = true;
+}
+
+// 序号必须严格递增（允许 16 位回绕）；相等（重放）或倒退一律拒绝
+static bool seq_accept(int seq) {
+  if (seq < 0 || seq > 65535) return false;
+  if (!g_seq_seen) {
+    g_seq_seen = true;
+    g_last_seq = (uint16_t)seq;
+    return true;
+  }
+  uint16_t diff = (uint16_t)((uint16_t)seq - g_last_seq);
+  if (diff == 0 || diff > 32768) return false;
+  g_last_seq = (uint16_t)seq;
+  return true;
+}
+
+// 取 "值:序号" 里的序号；没有序号段返回 false
+static bool split_seq(const char* p, char* value, size_t cap, int* seq) {
+  const char* colon = strrchr(p, ':');
+  if (!colon) return false;
+  size_t n = (size_t)(colon - p);
+  if (n >= cap) return false;
+  memcpy(value, p, n);
+  value[n] = '\0';
+  return parse_int_strict(colon + 1, seq);
+}
+
 // ================= 上报状态 =================
 // 纯格式化函数，便于单测字段顺序（协议 V0.5）：
 // 速度,油门,档位,电压(0.1V),温度,电流(0.1A),刹车,故障位
@@ -262,13 +298,25 @@ static void report_status(void) {
 // ================= 命令处理（下行）=================
 static void handle_command(const char* c, const char* p) {
   if (strcmp(c, cmd::PING) == 0) {
+    int seq = 0;
+    if (!parse_int_strict(p, &seq) || !seq_accept(seq)) {
+      send_ack_err("REPLAY");         // 重放/倒退：不喂狗、不回 PONG
+      return;
+    }
+    link_refresh();
     send_frame(cmd::PONG, "");
     return;
   }
   if (strcmp(c, cmd::GEAR) == 0) {
-    int v = 0;
-    if (!parse_int_strict(p, &v) || !(v == -1 || (v >= 1 && v <= 4))) {
-      send_ack_err("INVALID_ARG");   // -1=R倒车, 1-4前进
+    char val[16];
+    int seq = 0, v = 0;
+    if (!split_seq(p, val, sizeof(val), &seq) || !parse_int_strict(val, &v) ||
+        !(v == -1 || (v >= 1 && v <= 4))) {
+      send_ack_err("INVALID_ARG");   // -1=R倒车, 1-4前进，格式 "档位:序号"
+      return;
+    }
+    if (!seq_accept(seq)) {
+      send_ack_err("REPLAY");
       return;
     }
     // 换档必须车辆静止（家长端与服务端也有同样的前置，这里是最后一道）
@@ -284,6 +332,7 @@ static void handle_command(const char* c, const char* p) {
     }
     g_gear = v;
     hal_gear_save(v);            // 掉电保持
+    link_refresh();
     send_ack_ok();
     return;
   }
@@ -362,7 +411,17 @@ static void handle_command(const char* c, const char* p) {
     return;
   }
   if (strcmp(c, cmd::EBRK) == 0) {
-    if (strcmp(p, "OFF") == 0) {
+    char val[16];
+    int seq = 0;
+    if (!split_seq(p, val, sizeof(val), &seq)) {
+      send_ack_err("INVALID_ARG");   // 格式 "ON|OFF:序号"
+      return;
+    }
+    if (!seq_accept(seq)) {
+      send_ack_err("REPLAY");
+      return;
+    }
+    if (strcmp(val, "OFF") == 0) {
       // 本地自锁按钮还按着时拒绝远程解除：否则远程解除会被按钮立刻推翻
       if (g_ebrk_btn_held) {
         send_ack_err("EBRK_BTN_HELD");
@@ -374,7 +433,7 @@ static void handle_command(const char* c, const char* p) {
       hal_set_motor(0);
       if (!g_brake) hal_set_brake_light(0);
       send_ack_ok();
-    } else if (strcmp(p, "ON") == 0) {
+    } else if (strcmp(val, "ON") == 0) {
       // 最高优先级急刹：断电 + 刹车灯 + 停止动力
       g_ebrk = true;
       g_brake = true;
@@ -393,6 +452,12 @@ static void handle_command(const char* c, const char* p) {
     return;
   }
   if (strcmp(c, cmd::STATUS) == 0) {
+    int seq = 0;
+    if (!parse_int_strict(p, &seq) || !seq_accept(seq)) {
+      send_ack_err("REPLAY");
+      return;
+    }
+    link_refresh();
     report_status();
     return;
   }
@@ -525,20 +590,15 @@ static void drive_motor(void) {
 // ================= 串口帧接收（状态机，可被单测直接喂字节）=================
 static const unsigned long FRAME_TIMEOUT_MS = 200;   // 半帧超时：丢弃并重同步
 static unsigned long g_line_start_ms = 0;
-static unsigned long g_feed_now_ms = 0;              // 当前喂入字节的时间戳（单测可指定）
 static int g_last_frame_len = 0;                     // 调试/测试：最近一帧完整行的长度
 
 static void on_frame_line(void) {
   char cmd_buf[32], params_buf[96];
   g_last_frame_len = (int)g_line_len;
   if (frame_decode(g_line, cmd_buf, sizeof(cmd_buf), params_buf, sizeof(params_buf))) {
-    // 只有"链路类"命令才算心跳：CRC8 只有 1/256 碰撞率，噪声线上任何一条碰巧通过 CRC 的
-    // 帧都可能让失效安全永不触发（#19.5）
-    if (strcmp(cmd_buf, cmd::PING) == 0 || strcmp(cmd_buf, cmd::EBRK) == 0 ||
-        strcmp(cmd_buf, cmd::GEAR) == 0 || strcmp(cmd_buf, cmd::STATUS) == 0) {
-      g_last_cmd_ms = g_feed_now_ms;
-      g_link_ok = true;               // 第一帧链路类命令 = 链路建立
-    }
+    // 心跳只在链路类命令**通过序号校验**后刷新（handle_command 里调 link_refresh()）：
+    // ① 非链路命令不喂狗（CRC8 只有 1/256 碰撞率，噪声线不能让失效安全永不触发）；
+    // ② 重放的链路命令也不喂狗（#19.5）。
     handle_command(cmd_buf, params_buf);
   }
   g_line_len = 0;
@@ -583,7 +643,7 @@ void setup() {
   g_gear = gear_from_storage(hal_gear_load());
   // 上电就绪通知大脑
   hal_delay(100);  // 等待串口稳定
-  send_frame(cmd::READY, "V0.5");
+  send_frame(cmd::READY, "V0.6");
 }
 
 void loop() {
@@ -706,11 +766,12 @@ bool test_failsafe_active(bool link_ok, unsigned long now_ms,
 bool test_failsafe_now(void) {
   return failsafe_active(g_link_ok, hal_millis(), g_last_cmd_ms);
 }
+void test_seq_reset(void) { g_seq_seen = false; g_last_seq = 0; }
 void test_reset(void) { g_gear = DEFAULT_GEAR; g_light = false; g_mute = 0;
   g_steer = 90; g_strip_mode = 0; g_brake = false; g_ebrk = false; g_horn = false;
   g_link_ok = false; g_last_cmd_ms = 0; g_line_len = 0; g_line_start_ms = 0;
   g_last_frame_len = 0; g_await_zero_throttle = false; g_ebrk_btn_held = false;
-  g_last_ack[0] = '\0'; test_protection_reset(); }
+  g_last_ack[0] = '\0'; test_seq_reset(); test_protection_reset(); }
 void test_boot(void) { g_gear = gear_from_storage(hal_gear_load()); }
 void test_loop_once(void) { loop(); }
 }

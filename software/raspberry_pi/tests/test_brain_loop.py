@@ -72,7 +72,8 @@ class MiniCerebellum:
                 self.link.send(C.ACK, "OK")
                 self.ack_count += 1
             elif cmd == C.GEAR:
-                self.gear = int(params)
+                value, _, _seq = params.partition(":")
+                self.gear = int(value)
                 self.link.send(C.ACK, "OK")
                 self.ack_count += 1
             elif cmd == C.MUTE:
@@ -177,7 +178,7 @@ class TestBrainSide(unittest.TestCase):
             time.sleep(0.35)
         finally:
             brain.stop()
-        ebrk_on = [p for c, p in link.sent if c == C.EBRK and p == "ON"]
+        ebrk_on = [p for c, p in link.sent if c == C.EBRK and p.split(":")[0] == "ON"]
         self.assertGreaterEqual(len(ebrk_on), 3)  # 首发 + 100ms 重发
 
     def test_button_release_ignored_for_toggle(self):
@@ -203,7 +204,7 @@ class TestBrainSide(unittest.TestCase):
             time.sleep(0.25)
         finally:
             brain.stop()
-        ebrk_off = [p for c, p in link.sent if c == C.EBRK and p == "OFF"]
+        ebrk_off = [p for c, p in link.sent if c == C.EBRK and p.split(":")[0] == "OFF"]
         self.assertGreaterEqual(len(ebrk_off), 2)
         self.assertFalse(brain.ebrk)
 
@@ -216,7 +217,7 @@ class TestBrainSide(unittest.TestCase):
             time.sleep(0.6)
         finally:
             brain.stop()
-        gear1 = [p for c, p in link.sent if c == C.GEAR and p == "1"]
+        gear1 = [p for c, p in link.sent if c == C.GEAR and p.split(":")[0] == "1"]
         self.assertGreaterEqual(len(gear1), 3)  # 首发 + 250ms 重发
 
     def test_invalid_gear_ignored(self):

@@ -49,6 +49,10 @@ class Brain:
         # 事件回调：on_event(事件名, 数据)
         self.on_event = None
 
+        # 链路类命令的滚动序号（防重放，#19.5）：PING/STATUS/GEAR/EBRK 每次发送都递增
+        self._seq = 0
+        self._seq_lock = threading.Lock()
+
         self._running = False
         self._heartbeat_thread = None
 
@@ -57,11 +61,22 @@ class Brain:
         if self.on_event:
             self.on_event(event, data)
 
+    def _next_seq(self) -> int:
+        with self._seq_lock:
+            self._seq = (self._seq + 1) % 65536
+            return self._seq
+
     def _send(self, cmd: str, params: str | None = None):
         """发送命令；非心跳命令记为待确认。"""
         self.link.send(cmd, params)
         if cmd != C.PING:
             self._pending_cmd = cmd
+
+    def _send_link(self, cmd: str, value: str | None = None):
+        """链路类命令：参数末尾带滚动序号（PING:12 / GEAR:3:12 / EBRK:ON:12）。"""
+        seq = self._next_seq()
+        params = f"{value}:{seq}" if value else str(seq)
+        self.link.send(cmd, params)
 
     def _send_reliable(self, cmd: str, params: str, interval: float = 0.1,
                        timeout: float = 2.0):
@@ -74,13 +89,13 @@ class Brain:
         now = time.monotonic()
         with self._reliable_lock:
             self._reliable[cmd] = {
-                "params": params,
+                "value": params,        # 重发时重新取序号（见 _heartbeat_loop）
                 "interval": interval,
                 "next": now + interval,
                 "start": now,
                 "deadline": now + timeout,
             }
-        self._send(cmd, params)
+        self._send_link(cmd, params)
 
     # ================= 处理上行帧 =================
     def handle_frame(self, cmd: str, params: str):
@@ -218,9 +233,9 @@ class Brain:
         while self._running:
             now = time.monotonic()
 
-            # 1) 心跳
+            # 1) 心跳（带滚动序号，固件据此拒绝重放）
             if now >= next_ping:
-                self.link.send(C.PING)
+                self._send_link(C.PING)
                 next_ping = now + self.heartbeat_interval
 
             # 2) 安全命令重发（EBRK 100ms/2s；GEAR 250ms/1s）
@@ -234,7 +249,7 @@ class Brain:
                     if self._last_ack < reliable["start"]:
                         self._emit("ack_timeout", cmd)
                 elif now >= reliable["next"]:
-                    self.link.send(cmd, reliable["params"])
+                    self._send_link(cmd, reliable["value"])
                     with self._reliable_lock:
                         if self._reliable.get(cmd) is reliable:
                             reliable["next"] = now + reliable["interval"]
