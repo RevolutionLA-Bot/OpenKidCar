@@ -1,4 +1,4 @@
-ERC report (2026-12-17T04:01:01, Encoding UTF8)
+ERC report (2026-12-17T18:53:40, Encoding UTF8)
 Report includes: Errors, Warnings
 
 ***** Sheet /
@@ -19,6 +19,12 @@ Report includes: Errors, Warnings
     @(90.00 mm, 180.00 mm): Symbol H4 [MountingHole]
 [endpoint_off_grid]: Symbol pin or wire end off connection grid
     ; warning
+    @(120.00 mm, 56.19 mm): Symbol R1 Pin 1 [~, Passive, Line]
+[lib_symbol_mismatch]: 符号 'R' 与来源库 'Device' 中的符号存在差异
+    ; warning
+    @(120.00 mm, 60.00 mm): Symbol R1 [R]
+[endpoint_off_grid]: Symbol pin or wire end off connection grid
+    ; warning
     @(194.92 mm, 32.38 mm): Symbol J2 Pin 1 [Pin_1, Passive, Line]
 [endpoint_off_grid]: Symbol pin or wire end off connection grid
     ; warning
@@ -33,7 +39,7 @@ Report includes: Errors, Warnings
     ; warning
     @(194.92 mm, 160.00 mm): Symbol J6 Pin 1 [Pin_1, Passive, Line]
 
- ** ERC messages: 10  Errors 0  Warnings 10
+ ** ERC messages: 12  Errors 0  Warnings 12
 
  ** Ignored checks:
     - Global label only appears once in the schematic

@@ -68,3 +68,12 @@ kicad-cli sch erc -o manufacturing/erc.rpt OpenKidCar_UARTLevelShifter.kicad_sch
 - 仅用于 3.3V/5V 逻辑 UART；不传输电机/灯带大电流。
 - 3.3V 只作为电平参考，不要用 Mega 给 Pi 供电；两边必须共地。
 - 建议 115200 波特率；长线仍用双绞并远离电机动力线。
+
+## 厂商 DFM 规则（issue #21 15.3）
+
+本目录的 `<板名>.kicad_dru` 是**按嘉立创（JLCPCB）公开的常规 1–2 层板工艺能力整理**的自定义规则：
+最小线宽/间距 0.127mm、最小过孔外径 0.6mm、最小钻孔 0.3mm、最小环宽 0.15mm。
+
+- ⚠️ **不是厂商官方规则文件**，下单前请以目标厂商最新规则为准（换厂商时同步改这个文件）。
+- 用法：`kicad-cli pcb drc --severity-error --schematic-parity --exit-code-violations <板名>.kicad_pcb`
+- 当前结果：三块在产板 **0 error 级违例 / 0 未连接 / 0 原理图不一致**（含本规则）。

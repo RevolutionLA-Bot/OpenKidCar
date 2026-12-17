@@ -1,0 +1,21 @@
+(version 1)
+
+(rule "最小线宽 0.127mm"
+  (constraint track_width (min 0.127mm))
+)
+
+(rule "最小间距 0.127mm"
+  (constraint clearance (min 0.127mm))
+)
+
+(rule "最小过孔外径 0.6mm"
+  (constraint via_diameter (min 0.6mm))
+)
+
+(rule "最小钻孔 0.3mm"
+  (constraint hole_size (min 0.3mm))
+)
+
+(rule "最小环宽 0.15mm"
+  (constraint annular_width (min 0.15mm))
+)

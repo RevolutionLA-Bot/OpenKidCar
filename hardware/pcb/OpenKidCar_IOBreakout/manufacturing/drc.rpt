@@ -1,29 +1,8 @@
 ** Drc report for OpenKidCar_IOBreakout.kicad_pcb **
-** Created on 2026-12-17T04:06:13 **
-** Report includes: Errors, Warnings **
+** Created on 2026-12-17T18:53:20 **
+** Report includes: Errors **
 
-** Found 7 DRC violations **
-[lib_footprint_mismatch]: 封装 'PinHeader_1x03_P2.54mm_Vertical' 与库 'Connector_PinHeader_2.54mm' 中的副本不匹配
-    Local override; warning
-    @(94.0000 mm, 44.0000 mm): Footprint J4
-[lib_footprint_mismatch]: 封装 'PinHeader_1x06_P2.54mm_Vertical' 与库 'Connector_PinHeader_2.54mm' 中的副本不匹配
-    Local override; warning
-    @(94.0000 mm, 56.0000 mm): Footprint J5
-[lib_footprint_mismatch]: 封装 'PinHeader_1x07_P2.54mm_Vertical' 与库 'Connector_PinHeader_2.54mm' 中的副本不匹配
-    Local override; warning
-    @(94.0000 mm, 10.0000 mm): Footprint J2
-[lib_footprint_mismatch]: 封装 'PinHeader_1x16_P2.54mm_Vertical' 与库 'Connector_PinHeader_2.54mm' 中的副本不匹配
-    Local override; warning
-    @(10.0000 mm, 10.0000 mm): Footprint J1
-[lib_footprint_mismatch]: 封装 'PinHeader_1x02_P2.54mm_Vertical' 与库 'Connector_PinHeader_2.54mm' 中的副本不匹配
-    Local override; warning
-    @(56.0000 mm, 74.0000 mm): Footprint J6
-[lib_footprint_mismatch]: 封装 'R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal' 与库 'Resistor_THT' 中的副本不匹配
-    Local override; warning
-    @(30.0000 mm, 60.0000 mm): Footprint R1
-[lib_footprint_mismatch]: 封装 'PinHeader_1x02_P2.54mm_Vertical' 与库 'Connector_PinHeader_2.54mm' 中的副本不匹配
-    Local override; warning
-    @(94.0000 mm, 34.0000 mm): Footprint J3
+** Found 0 DRC violations **
 
 ** Found 0 unconnected pads **
 
