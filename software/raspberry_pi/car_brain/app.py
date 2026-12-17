@@ -11,6 +11,7 @@
 """
 
 import argparse
+import threading
 import logging
 import sys
 import time
@@ -41,47 +42,58 @@ try:
             self.ser = None
             self._last_open_try = 0.0
             self.reconnects = 0
-            self._open()
+            self._lock = threading.RLock()   # 串口句柄可能被并发读写（#28.2）
+            # 启动时串口可能还不存在（真板没插/没上电）：**不能抛异常把进程带走**，
+            # 走 _ensure 的退避重试路径（/healthz 503），串口出现后自动恢复（#28.3）
+            try:
+                with self._lock:
+                    self._open()
+            except Exception:
+                self.ser = None
 
         def _open(self):
+            self._last_open_try = time.time()   # 无论成败都记一次尝试（退避用）
             self.ser = pyserial.serial_for_url(self.port, self.baud, timeout=0.05)
-            self._last_open_try = time.time()
 
         def _ensure(self):
-            if self.ser is not None and getattr(self.ser, "is_open", True):
-                return
-            now = time.time()
-            if now - self._last_open_try < self.RECONNECT_BACKOFF_S:
-                raise ConnectionError("串口未连接，等待重连退避")
-            self._open()
-            self.reconnects += 1
+            with self._lock:
+                if self.ser is not None and getattr(self.ser, "is_open", True):
+                    return
+                now = time.time()
+                if now - self._last_open_try < self.RECONNECT_BACKOFF_S:
+                    raise ConnectionError("串口未连接，等待重连退避")
+                self._open()
+                self.reconnects += 1
 
         def _drop(self):
-            try:
-                if self.ser is not None:
-                    self.ser.close()
-            except Exception:
-                pass
-            self.ser = None
+            with self._lock:
+                try:
+                    if self.ser is not None:
+                        self.ser.close()
+                except Exception:
+                    pass
+                self.ser = None
 
         def read(self, size):
-            try:
-                self._ensure()
-                n = getattr(self.ser, "in_waiting", 0)
-                if not n:
-                    return b""
-                return self.ser.read(min(size, n))
-            except Exception:
-                self._drop()
-                raise
+            with self._lock:
+                try:
+                    self._ensure()
+                    n = getattr(self.ser, "in_waiting", 0)
+                    if not n:
+                        return b""
+                    return self.ser.read(min(size, n))
+                except Exception:
+                    self._drop()
+                    raise
 
         def write(self, data):
-            try:
-                self._ensure()
-                return self.ser.write(data)
-            except Exception:
-                self._drop()
-                raise
+            with self._lock:
+                try:
+                    self._ensure()
+                    return self.ser.write(data)
+                except Exception:
+                    self._drop()
+                    raise
 
         def close(self):
             self._drop()

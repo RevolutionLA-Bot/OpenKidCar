@@ -28,6 +28,7 @@ import math
 import os
 import queue
 import sys
+import threading
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
@@ -155,8 +156,11 @@ class TwinCore:
         # outbox 创建之前触发，导致后端启动竞态。
         self.kid_clients = set()       # 小车端 WebSocket
         self.parent_clients = set()    # 家长端 WebSocket
+        # 跨线程互斥（#28.2）：pump 在线程池里跑，事件循环（WS 命令）与大脑心跳线程
+        # 会并发碰 ceb/brain —— 用一把可重入锁把它们串起来
+        self._lock = threading.RLock()
         # 状态泵健康度（#28.1）：pump 抛异常时状态流会停更，/healthz 必须能看出来
-        self.last_pump_ok = time.monotonic()
+        self.last_pump_ok = 0.0   # 0 = 从未成功过：启动后第一次 pump 成功前 /healthz 就是 503
         self.pump_errors = 0
         self.pump_stale = False
         self.outbox = queue.Queue(maxsize=4)   # ("state"|"log", data)，有界：状态帧可丢，积压不可接受
@@ -218,6 +222,10 @@ class TwinCore:
 
     # ---------- 小车端命令入口 ----------
     def handle_kid_command(self, msg):
+        with self._lock:
+            return self._handle_kid_command(msg)
+
+    def _handle_kid_command(self, msg):
         t = msg.get("type")
         if t == "btn":
             name = msg.get("name")
@@ -255,6 +263,10 @@ class TwinCore:
 
     # ---------- 家长端命令入口 ----------
     def handle_parent_command(self, msg):
+        with self._lock:
+            return self._handle_parent_command(msg)
+
+    def _handle_parent_command(self, msg):
         t = msg.get("type")
         if t == "remote_ebrk":
             self.brain.remote_ebrake()
@@ -340,17 +352,18 @@ class TwinCore:
     # ---------- 状态 ----------
     def pump(self):
         """处理一帧：大脑收帧 + 小脑 tick，产出状态快照。"""
-        f = self.brain.link.receive()
-        if f:
-            self.brain.handle_frame(*f)
-        # 真实模式下 Arduino 自己跑循环上报，无需 tick
-        if isinstance(self.ceb, CerebellumSim):
-            self.ceb.tick()
-        state = self._state()
-        # 真实模式没有 4G/GPS 模块：不再用仿真轨迹假装实时定位
-        if self.mode == "sim":
-            self._update_gps(state["speed"])
-        self._emit_state(state)
+        with self._lock:
+            f = self.brain.link.receive()
+            if f:
+                self.brain.handle_frame(*f)
+            # 真实模式下 Arduino 自己跑循环上报，无需 tick
+            if isinstance(self.ceb, CerebellumSim):
+                self.ceb.tick()
+            state = self._state()
+            # 真实模式没有 4G/GPS 模块：不再用仿真轨迹假装实时定位
+            if self.mode == "sim":
+                self._update_gps(state["speed"])
+            self._emit_state(state)
 
     def _update_gps(self, speed):
         """模拟 GPS：速度越大移动越快，行驶中缓慢右转形成轨迹。倒车（负速度）反向移动。"""
