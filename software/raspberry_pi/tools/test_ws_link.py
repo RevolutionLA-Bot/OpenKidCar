@@ -89,6 +89,16 @@ async def main() -> int:
             break
     check("[5] 家长端远程急刹 → 小车端 ebrk=True", ebrk_ok)
 
+    # 5b. 解除急刹：急刹是锁存的，不解除的话后续脚本（test_reverse 等）无法踩油门（#23.2）
+    await parent.send_str(json.dumps({"type": "release_ebrk"}))
+    released = False
+    for _ in range(80):
+        e = await recv_until(kid, "state", timeout=2.0)
+        if e and e["data"]["ebrk"] is False:
+            released = True
+            break
+    check("[5b] 家长端解除急刹 → 小车端 ebrk=False", released)
+
     # 6. 小车端**不能**换档（issue #9：档位控制权归家长端）
     await kid.send_str(json.dumps({"type": "gear", "value": 3}))
     gear_changed = False

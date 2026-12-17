@@ -78,6 +78,23 @@ def read_state():
         return json.loads(r.read().decode())
 
 
+async def read_state_ws():
+    """从 /ws 读一帧真实状态快照（断言服务端状态变化，而不是只看 MCP 回执）。"""
+    import aiohttp
+    try:
+        async with aiohttp.ClientSession() as sess:
+            async with sess.ws_connect("http://127.0.0.1:8000/ws") as ws:
+                for _ in range(200):
+                    msg = await asyncio.wait_for(ws.receive(), timeout=3)
+                    if msg.type == aiohttp.WSMsgType.TEXT:
+                        d = json.loads(msg.data)
+                        if d.get("type") == "state":
+                            return d["data"]
+    except Exception:
+        return None
+    return None
+
+
 async def main() -> int:
     stub_py_xiaozhi()
     from digital_twin.backend import xiaozhi_bridge as xb
@@ -110,8 +127,16 @@ async def main() -> int:
         ("car.gear", {"gear": "三档"}),   # 必须报错
     ]
     for rid, (name, args) in enumerate(calls, start=1):
-        await session._mcp_call(rid, name, args)
-        await asyncio.sleep(0.05)
+        # 走**真实分发**：模拟小智服务器发来的 MCP JSON-RPC tools/call（#23.2）
+        session._handle_incoming_json({
+            "type": "mcp",
+            "payload": {"jsonrpc": "2.0", "id": rid, "method": "tools/call",
+                        "params": {"name": name, "arguments": args}},
+        })
+        for _ in range(30):                      # 等 create_task 里的响应落地
+            await asyncio.sleep(0.05)
+            if protocol.sent and protocol.sent[-1].get("id") == rid:
+                break
         last = protocol.sent[-1] if protocol.sent else {}
         is_err = "error" in last
         print(f"  {name}({args}) → {'error' if is_err else 'result'}: "
@@ -121,11 +146,18 @@ async def main() -> int:
         if name != "car.gear" and is_err:
             failures.append(f"{name} 本应成功却报错：{last.get('error')}")
 
-    print("\n== 状态核对 ==")
-    state = read_state()
-    print("  healthz:", state)
-    with urllib.request.urlopen("http://127.0.0.1:8000/", timeout=5) as r:
-        pass
+    print("\n== 状态核对（走 /ws 读真实状态）==")
+    state = await read_state_ws()
+    if state is None:
+        failures.append("读不到 /ws 状态快照")
+    else:
+        shown = {k: state.get(k) for k in ("light", "strip", "mute", "horn", "ebrk", "gear")}
+        print("  state:", shown)
+        for field in ("light", "strip", "mute", "horn", "ebrk"):
+            if state.get(field) is not True:
+                failures.append(f"car.* 执行后 state.{field} 不是 True")
+        if state.get("gear") == 3:
+            failures.append("car.gear 被拒了但档位还是变了")
 
     if failures:
         print(f"\n存在失败 ❌: {failures}")

@@ -54,7 +54,7 @@
 
 - ERC：**0 错误**；23 条 `endpoint_off_grid` 警告来自标签直接锚在元件引脚上，不影响网表。
 - 网表：15 个网络、23 个电气元件 + 4 个 M3 安装孔，经 `kicad-cli` 导出核对。
-- PCB DRC：**0 违例**（详见 PCB README）。
+- PCB DRC：**0 error 级违例 / 0 未连接 / 0 原理图不一致**（另有 `lib_footprint_mismatch` warning，板内封装与库副本不一致、main 上同样存在，不影响制造；详见各板 `manufacturing/drc.rpt`）。
 
 ## 5. 边界与注意
 
@@ -76,7 +76,7 @@
 - C1/C2 各 100nF 去耦；OE 接 3.3V 常使能
 - 原理图 PDF：[`OpenKidCar_UARTLevelShifter_schematic.pdf`](OpenKidCar_UARTLevelShifter_schematic.pdf)
 - 分组 BOM：[`OpenKidCar_UARTLevelShifter_BOM.csv`](OpenKidCar_UARTLevelShifter_BOM.csv)
-- PCB：60×45 mm 两层板，DRC 0 违例，ERC 0 错误
+- PCB：60×45 mm 两层板，DRC **0 error 级违例**（另有 `lib_footprint_mismatch` warning），ERC 0 错误
 
 
 ---

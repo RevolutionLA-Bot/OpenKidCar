@@ -12,7 +12,7 @@
 | 接口 | J1 1×4 Mega UART；J2 1×4 Pi UART；4×M3 安装孔 |
 | 过孔 | 0.6/0.3 mm（环宽 0.15 mm）；板级规则最小 0.56/0.3 mm、环宽 ≥0.13 mm（常规厂商能力） |
 | 铺铜 | F.Cu + B.Cu 双面连续 GND（安装孔周围禁铺） |
-| 检查 | **PCB DRC 0 违例**；ERC 0 错误（8 条引脚栅格警告） |
+| 检查 | **PCB DRC 0 error 级违例 / 0 未连接 / 0 原理图不一致**（另有 `lib_footprint_mismatch` warning）；ERC 0 错误（8 条引脚栅格警告） |
 
 ## 引脚定义
 

@@ -54,14 +54,17 @@ async def main() -> int:
         FAILURES.extend([] if ok3 else ["下电"])
 
         # 4. 小车跑起来生成轨迹
+        #    断言"点数真的增加"，不能拿 history_len >= 1 当判据——初始点就恒为 1（#23.2）
+        before = await get_state(pws)
+        n0 = before["gps"]["history_len"] if before else 0
         await kws.send_str(json.dumps({"type": "throttle", "value": 80}))
         await asyncio.sleep(2)
         await kws.send_str(json.dumps({"type": "throttle", "value": 0}))
         await asyncio.sleep(0.3)
-        s = await get_state(pws, lambda s: s["gps"]["history_len"] > 0)
+        s = await get_state(pws, lambda s: s["gps"]["history_len"] > n0)
         n = s["gps"]["history_len"] if s else 0
-        ok4 = n > 0
-        print(f"[4] 轨迹历史点数={n} {'✅' if ok4 else '❌'}")
+        ok4 = s is not None and n > n0
+        print(f"[4] 轨迹历史点数 {n0} → {n} {'✅' if ok4 else '❌'}")
         FAILURES.extend([] if ok4 else ["轨迹历史"])
         if s and n:
             print(f"    最新点: lat={s['gps']['lat']} lng={s['gps']['lng']}")
