@@ -10,7 +10,7 @@
 
 | 模块 | 状态 | 位置 |
 |---|---|---|
-| 通信协议 V0.5 | ✅ 可用 | [communication_protocol.md](communication_protocol.md) |
+| 通信协议 V0.6 | ✅ 可用 | [communication_protocol.md](communication_protocol.md) |
 | 小脑代码骨架（Arduino） | ✅ 可编译（Mega 固件 + native 测试 60 项） | `firmware/arduino/` |
 | 大脑代码骨架（Python） | ✅ 可用（测试 55 项通过） | `software/raspberry_pi/` |
 | 数字孪生网页 v1（双端） | ✅ **可用并已开源**：小车端仪表盘+控制区 / 家长端 GPS+电量+对讲+视频；含干杯助手语音对话与控制小车 | `software/raspberry_pi/digital_twin/`（已纳入 git） |

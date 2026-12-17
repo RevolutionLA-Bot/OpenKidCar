@@ -4,6 +4,8 @@
 底层的 read/write 来自 pyserial 串口对象（也可注入内存模拟对象用于测试）。
 """
 
+import threading
+
 from .protocol.frame import decode, encode
 
 
@@ -16,6 +18,7 @@ class SerialLink:
         self.ser = serial_obj
         self._buf = b""
         self.send_errors = 0
+        self._send_lock = threading.Lock()   # 心跳线程与事件循环可能并发写（#28.2）
 
     def send(self, cmd: str, params: str | None = None) -> None:
         """发送一帧（自动封装 + 校验）。
@@ -24,10 +27,11 @@ class SerialLink:
         断线状态由状态泵的读异常与 /healthz 的 stale 标记反映。
         """
         frame = encode(cmd, params)
-        try:
-            self.ser.write(frame)
-        except Exception:
-            self.send_errors += 1
+        with self._send_lock:
+            try:
+                self.ser.write(frame)
+            except Exception:
+                self.send_errors += 1
 
     def receive(self) -> tuple[str, str] | None:
         """读取并解析一帧。

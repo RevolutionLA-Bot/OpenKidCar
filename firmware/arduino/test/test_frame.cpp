@@ -57,6 +57,7 @@ bool test_failsafe_now(void);
 void test_boot(void);
 void test_loop_once(void);
 void test_seq_reset(void);
+void test_age_link(unsigned long ms);
 int test_read_voltage_x10(void);
 int test_read_current_x10(void);
 int test_read_temp(void);
@@ -903,6 +904,102 @@ void test_protection_from_hal_trips_on_physical_values(void) {
   test_protection_reset();
 }
 
+
+// ============================================================
+// #19 第三轮：序号 >1000 必须被接受（旧实现被 ±1000 卡死 → 17 分钟后必停）
+// ============================================================
+void test_seq_above_1000_is_accepted(void) {
+  char frame[FRAME_MAX_LEN + 1];
+
+  // 500 → 1001：跨过旧的 ±1000 上限，必须接受
+  test_reset();
+  frame_encode("PING", "500", frame, sizeof(frame));
+  test_feed_serial(frame);
+  frame_encode("PING", "1001", frame, sizeof(frame));
+  test_feed_serial(frame);
+  TEST_ASSERT_TRUE(test_link_ok());
+  TEST_ASSERT_EQUAL_STRING("", test_last_ack());      // 没有 ERR:REPLAY
+
+  // 65535 单独起一轮（相对 1001 是半个量程的跳变，按防重放规则本来就该拒）
+  test_reset();
+  frame_encode("PING", "65535", frame, sizeof(frame));
+  test_feed_serial(frame);
+  TEST_ASSERT_TRUE(test_link_ok());
+  TEST_ASSERT_EQUAL_STRING("", test_last_ack());
+
+  // 16 位回绕：65534 → 65535 → 1 → 2 全部接受
+  test_reset();
+  frame_encode("PING", "65534", frame, sizeof(frame));
+  test_feed_serial(frame);
+  frame_encode("PING", "65535", frame, sizeof(frame));
+  test_feed_serial(frame);
+  frame_encode("PING", "1", frame, sizeof(frame));
+  test_feed_serial(frame);
+  TEST_ASSERT_EQUAL_STRING("", test_last_ack());
+  frame_encode("PING", "2", frame, sizeof(frame));
+  test_feed_serial(frame);
+  TEST_ASSERT_EQUAL_STRING("", test_last_ack());
+
+  // GEAR 的序号同样不受 ±1000 限制
+  test_reset();
+  test_handle_command("GEAR", "3:50000");
+  TEST_ASSERT_EQUAL_STRING("OK", test_last_ack());
+  TEST_ASSERT_EQUAL_INT(3, test_get_gear());
+}
+
+// EBRK 缺序号/序号格式错/重放：一律急刹（安全方向）+ 回错误码
+void test_ebrk_without_seq_still_brakes(void) {
+  test_reset();
+  test_handle_command("EBRK", "ON");                  // 无序号
+  TEST_ASSERT_TRUE(test_get_ebrk());
+  TEST_ASSERT_EQUAL_STRING("ERR:INVALID_ARG", test_last_ack());
+
+  test_reset();
+  test_handle_command("EBRK", "OFF");                 // 缺序号也不能解除
+  TEST_ASSERT_TRUE(test_get_ebrk());
+  TEST_ASSERT_EQUAL_STRING("ERR:INVALID_ARG", test_last_ack());
+
+  test_reset();
+  test_handle_command("GEAR", "2:10");                // 把序号推到 10
+  test_handle_command("EBRK", "OFF:10");              // 重放序号 10
+  TEST_ASSERT_EQUAL_STRING("ERR:REPLAY", test_last_ack());
+  TEST_ASSERT_TRUE(test_get_ebrk());
+}
+
+// 通过校验的 EBRK 必须喂狗（link_refresh）
+void test_ebrk_refreshes_heartbeat(void) {
+  test_reset();
+  test_age_link(100000);                              // 先让链路看起来断了
+  TEST_ASSERT_TRUE(test_failsafe_now());
+  test_handle_command("EBRK", "ON:50");
+  TEST_ASSERT_EQUAL_STRING("OK", test_last_ack());
+  TEST_ASSERT_FALSE(test_failsafe_now());
+}
+
+// 断链超过心跳超时后允许重新同步（大脑重启，序号从 1 重来）
+void test_link_resync_after_timeout(void) {
+  char frame[FRAME_MAX_LEN + 1];
+  test_reset();
+  frame_encode("PING", "500", frame, sizeof(frame));
+  test_feed_serial(frame);
+  TEST_ASSERT_TRUE(test_link_ok());
+
+  // 链路没断：低序号被拒
+  frame_encode("PING", "1", frame, sizeof(frame));
+  test_feed_serial(frame);
+  TEST_ASSERT_EQUAL_STRING("ERR:REPLAY", test_last_ack());
+
+  // 模拟断了 5 秒（大脑重启）
+  test_age_link(5000);
+  TEST_ASSERT_TRUE(test_failsafe_now());
+  test_feed_serial(frame);                            // PING:1
+  TEST_ASSERT_FALSE(test_failsafe_now());             // 重新同步 → 链路恢复
+
+  // 恢复之后严格递增重新生效
+  test_feed_serial(frame);                            // 再重放 PING:1
+  TEST_ASSERT_EQUAL_STRING("ERR:REPLAY", test_last_ack());
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_crc8_known_value);
@@ -964,6 +1061,10 @@ int main(void) {
   RUN_TEST(test_128_byte_frame_accepted);
   RUN_TEST(test_physical_to_reading_end_to_end);
   RUN_TEST(test_protection_from_hal_trips_on_physical_values);
+  RUN_TEST(test_seq_above_1000_is_accepted);
+  RUN_TEST(test_ebrk_without_seq_still_brakes);
+  RUN_TEST(test_ebrk_refreshes_heartbeat);
+  RUN_TEST(test_link_resync_after_timeout);
   RUN_TEST(test_replay_is_rejected);
   RUN_TEST(test_replayed_ping_does_not_feed_watchdog);
   RUN_TEST(test_watchdog_enabled_by_init);

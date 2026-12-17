@@ -79,6 +79,7 @@ class CerebellumSim:
         self._ready = False
         # 链路类命令的滚动序号（与固件同口径的防重放，#19.5）
         self._last_seq = None
+        self._last_seq_time = None
 
     def snapshot(self) -> dict:
         """状态快照（单一事实源）：后端只认这个字典。"""
@@ -169,15 +170,24 @@ class CerebellumSim:
             self._t10 = int(time.time() * 10)
             self._report()
 
+    SEQ_RESYNC_S = 3.0   # 链路断超过心跳超时（3s）→ 允许重新同步（与固件同口径）
+
     def _seq_ok(self, seq_text: str) -> bool:
-        """序号必须严格递增（允许 16 位回绕）；重放/倒退一律拒绝（#19.5）。"""
+        """序号必须严格递增（允许 16 位回绕）；重放/倒退一律拒绝（#19.5）。
+
+        例外：链路已断超过 3 秒（大脑重启、序号从 1 重来）→ 接受并重置基准。
+        """
         try:
             seq = int(seq_text)
         except (TypeError, ValueError):
             return False
         if not 0 <= seq <= 65535:
             return False
-        if self._last_seq is None:
+        now = time.monotonic()
+        link_was_down = (self._last_seq_time is not None and
+                         now - self._last_seq_time > self.SEQ_RESYNC_S)
+        self._last_seq_time = now
+        if self._last_seq is None or link_was_down:
             self._last_seq = seq
             return True
         diff = (seq - self._last_seq) % 65536

@@ -61,11 +61,6 @@ class Brain:
         if self.on_event:
             self.on_event(event, data)
 
-    def _next_seq(self) -> int:
-        with self._seq_lock:
-            self._seq = (self._seq + 1) % 65536
-            return self._seq
-
     def _send(self, cmd: str, params: str | None = None):
         """发送命令；非心跳命令记为待确认。"""
         self.link.send(cmd, params)
@@ -73,10 +68,15 @@ class Brain:
             self._pending_cmd = cmd
 
     def _send_link(self, cmd: str, value: str | None = None):
-        """链路类命令：参数末尾带滚动序号（PING:12 / GEAR:3:12 / EBRK:ON:12）。"""
-        seq = self._next_seq()
-        params = f"{value}:{seq}" if value else str(seq)
-        self.link.send(cmd, params)
+        """链路类命令：参数末尾带滚动序号（PING:12 / GEAR:3:12 / EBRK:ON:12）。
+
+        取号与发送在**同一个**临界区里：心跳线程与事件循环并发时，如果后取号的先发，
+        对端会判 REPLAY（#19）。
+        """
+        with self._seq_lock:
+            self._seq = (self._seq + 1) % 65536
+            params = f"{value}:{self._seq}" if value else str(self._seq)
+            self.link.send(cmd, params)
 
     def _send_reliable(self, cmd: str, params: str, interval: float = 0.1,
                        timeout: float = 2.0):

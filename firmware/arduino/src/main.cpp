@@ -248,10 +248,28 @@ static void link_refresh(void) {
   g_link_ok = true;
 }
 
-// 序号必须严格递增（允许 16 位回绕）；相等（重放）或倒退一律拒绝
+// 序号专用解析：0..65535 的十进制整数。
+// **不能**用 parse_int_strict——它把值限制在 ±1000，会让 >1000 的序号全被判非法：
+// 大脑 1Hz 发 PING，约 1000 秒后心跳全被拒 → 3 秒后失效安全触发 → 车必停（#19）。
+static bool parse_seq_strict(const char* s, int* out) {
+  if (!s || !*s) return false;
+  if (!(s[0] >= '0' && s[0] <= '9')) return false;   // 拒绝 " 3" / "+3" / "-1"
+  char* end = NULL;
+  long v = strtol(s, &end, 10);
+  if (end == s || *end != '\0') return false;
+  if (v < 0 || v > 65535) return false;
+  *out = (int)v;
+  return true;
+}
+
+// 序号必须严格递增（允许 16 位回绕）；相等（重放）或倒退一律拒绝。
+// 例外：链路已经断了超过心跳超时（失效安全状态）→ 允许重新同步——
+// 大脑重启后序号从 1 重来，否则要等它追上旧序号才恢复（#19）。
 static bool seq_accept(int seq) {
   if (seq < 0 || seq > 65535) return false;
-  if (!g_seq_seen) {
+  bool link_was_down =
+      g_link_ok && (hal_millis() - g_last_cmd_ms > HEARTBEAT_TIMEOUT_MS);
+  if (!g_seq_seen || link_was_down) {
     g_seq_seen = true;
     g_last_seq = (uint16_t)seq;
     return true;
@@ -270,7 +288,7 @@ static bool split_seq(const char* p, char* value, size_t cap, int* seq) {
   if (n >= cap) return false;
   memcpy(value, p, n);
   value[n] = '\0';
-  return parse_int_strict(colon + 1, seq);
+  return parse_seq_strict(colon + 1, seq);
 }
 
 // ================= 上报状态 =================
@@ -295,11 +313,19 @@ static void report_status(void) {
   send_frame(cmd::STAT, params);
 }
 
+// 最高优先级急刹动作（EBRK:ON 与所有"EBRK 参数非法"分支共用）
+static void engage_ebrake(void) {
+  g_ebrk = true;
+  g_brake = true;
+  hal_set_motor(0);
+  hal_set_brake_light(255);
+}
+
 // ================= 命令处理（下行）=================
 static void handle_command(const char* c, const char* p) {
   if (strcmp(c, cmd::PING) == 0) {
     int seq = 0;
-    if (!parse_int_strict(p, &seq) || !seq_accept(seq)) {
+    if (!parse_seq_strict(p, &seq) || !seq_accept(seq)) {
       send_ack_err("REPLAY");         // 重放/倒退：不喂狗、不回 PONG
       return;
     }
@@ -413,14 +439,19 @@ static void handle_command(const char* c, const char* p) {
   if (strcmp(c, cmd::EBRK) == 0) {
     char val[16];
     int seq = 0;
+    // 安全方向：EBRK 这条命令**无论参数/序号是否合法，都要急刹**（除非是合法的 OFF）。
+    // 缺序号、序号格式错、重放 —— 一律急刹 + 回错误码，不能直接 return（#19）。
     if (!split_seq(p, val, sizeof(val), &seq)) {
+      engage_ebrake();
       send_ack_err("INVALID_ARG");   // 格式 "ON|OFF:序号"
       return;
     }
     if (!seq_accept(seq)) {
+      engage_ebrake();
       send_ack_err("REPLAY");
       return;
     }
+    link_refresh();                  // 通过校验的 EBRK 也是链路类命令，要喂狗（与 §6.4 一致）
     if (strcmp(val, "OFF") == 0) {
       // 本地自锁按钮还按着时拒绝远程解除：否则远程解除会被按钮立刻推翻
       if (g_ebrk_btn_held) {
@@ -434,26 +465,18 @@ static void handle_command(const char* c, const char* p) {
       if (!g_brake) hal_set_brake_light(0);
       send_ack_ok();
     } else if (strcmp(val, "ON") == 0) {
-      // 最高优先级急刹：断电 + 刹车灯 + 停止动力
-      g_ebrk = true;
-      g_brake = true;
-      hal_set_motor(0);
-      hal_set_brake_light(255);
+      engage_ebrake();
       send_ack_ok();
     } else {
-      // 非法参数：**导向安全侧**（仍然急刹），但必须回 INVALID_ARG，
-      // 否则大脑会以为命令被正确执行（#19.4）
-      g_ebrk = true;
-      g_brake = true;
-      hal_set_motor(0);
-      hal_set_brake_light(255);
+      // 非法参数：**导向安全侧**（仍然急刹），但必须回 INVALID_ARG（#19.4）
+      engage_ebrake();
       send_ack_err("INVALID_ARG");
     }
     return;
   }
   if (strcmp(c, cmd::STATUS) == 0) {
     int seq = 0;
-    if (!parse_int_strict(p, &seq) || !seq_accept(seq)) {
+    if (!parse_seq_strict(p, &seq) || !seq_accept(seq)) {
       send_ack_err("REPLAY");
       return;
     }
@@ -767,6 +790,7 @@ bool test_failsafe_now(void) {
   return failsafe_active(g_link_ok, hal_millis(), g_last_cmd_ms);
 }
 void test_seq_reset(void) { g_seq_seen = false; g_last_seq = 0; }
+void test_age_link(unsigned long ms) { g_last_cmd_ms = hal_millis() - ms; }
 // 整条链：HAL 模拟量 → 标定 → 保护判定（#23.1）
 int test_read_voltage_x10(void) { return adc_to_voltage_x10(); }
 int test_read_current_x10(void) { return adc_to_current_x10(); }
@@ -779,6 +803,7 @@ void test_reset(void) { g_gear = DEFAULT_GEAR; g_light = false; g_mute = 0;
   g_steer = 90; g_strip_mode = 0; g_brake = false; g_ebrk = false; g_horn = false;
   g_link_ok = false; g_last_cmd_ms = 0; g_line_len = 0; g_line_start_ms = 0;
   g_last_frame_len = 0; g_await_zero_throttle = false; g_ebrk_btn_held = false;
+  g_feed_now_ms = hal_millis();   // 直接调 handle_command 的测试：喂入时钟对齐当前时间
   g_last_ack[0] = '\0'; test_seq_reset(); test_protection_reset(); }
 void test_boot(void) { g_gear = gear_from_storage(hal_gear_load()); }
 void test_loop_once(void) { loop(); }
