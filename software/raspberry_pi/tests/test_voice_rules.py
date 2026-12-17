@@ -25,6 +25,21 @@ class TestVoiceRules(unittest.TestCase):
                      "妈妈说不要马上刹车"):
             self.assertIsNone(match_command(text), f"{text} 不应触发急刹")
 
+    def test_second_occurrence_still_matches(self):
+        """同一关键词第一次被否定、第二次没被否定 → 仍要触发（#25.2）。"""
+        self.assertEqual(match_command("不要刹车，刹车"), ("ebrk", None))
+        self.assertEqual(match_command("别停车，停车"), ("ebrk", None))
+        self.assertEqual(match_command("不要开灯，开灯"), ("light", "on"))
+
+    def test_bie_is_not_a_blanket_negation(self):
+        """单字"别"不能误伤合法说法：特别 / 别人 / 能不能（#25.2）。"""
+        self.assertEqual(match_command("特别想停车"), ("ebrk", None))
+        self.assertEqual(match_command("别人让我停车"), ("ebrk", None))
+        self.assertEqual(match_command("能不能停车"), ("ebrk", None))
+        # 对照：真正的"别+动词"仍是否定
+        self.assertIsNone(match_command("别停车"))
+        self.assertIsNone(match_command("不能停车"))
+
     def test_negation_is_clause_scoped(self):
         """否定只影响它所在的分句：'不要开灯，停车' 里的'停车'仍应触发。"""
         # 第一分句的"开灯"被否定 → 跳过；第二分句的"停车"未被否定 → 触发急刹

@@ -51,10 +51,33 @@ COMMAND_RULES = (
 
 # 否定词：出现在**关键词所在分句里、且在关键词之前**就不执行该指令。
 # 纯子串匹配下"别停车""不要刹车"都会触发急刹——孩子一句话就能把载人车急刹掉。
-# 只看关键词前 3 个字是不够的："我说了不要立刻停车"里"停车"前 3 字是"要立刻"，
-# 不含否定词，仍然会误触发（issue #25.2）。
-_NEGATIONS = ("别", "不要", "不用", "不能", "甭", "先别", "不要立刻", "别马上")
+_NEGATIONS = ("不要", "不用", "不能", "甭", "先别", "不要立刻", "别马上")
 _CLAUSE_SPLIT = "，。！？、,.!?"
+
+# 单字"别"很容易误伤：特别 / 别人 / 分别 / 区别 / 级别 / 类别 / 差别 / 告别 / 性别 / 识别 / 别的 …
+# 只有"别+动词/别停"这种才是否定。下面两张表用来排除非否定用法。
+_BIE_NOT_NEG_PREFIX = ("特", "分", "区", "级", "类", "差", "告", "性", "识", "辨", "离", "送")
+_BIE_NOT_NEG_NEXT = ("人", "的", "样", "处", "致", "名", "墅", "扭", "针", "着")
+
+
+def _has_negation(seg: str) -> bool:
+    """seg 是关键词之前、所在分句之内的那一段。"""
+    for neg in _NEGATIONS:
+        pos = seg.find(neg)
+        while pos >= 0:
+            if neg == "不能" and pos > 0 and seg[pos - 1] == "能":
+                # "能不能停车"是疑问句，不是否定
+                pos = seg.find(neg, pos + 1)
+                continue
+            return True
+    pos = seg.find("别")
+    while pos >= 0:
+        prev_ch = seg[pos - 1] if pos > 0 else ""
+        next_ch = seg[pos + 1] if pos + 1 < len(seg) else ""
+        if prev_ch not in _BIE_NOT_NEG_PREFIX and next_ch not in _BIE_NOT_NEG_NEXT:
+            return True
+        pos = seg.find("别", pos + 1)
+    return False
 
 
 def _negated(text: str, idx: int) -> bool:
@@ -62,39 +85,27 @@ def _negated(text: str, idx: int) -> bool:
     start = idx
     while start > 0 and text[start - 1] not in _CLAUSE_SPLIT:
         start -= 1
-    return any(neg in text[start:idx] for neg in _NEGATIONS)
+    return _has_negation(text[start:idx])
 
 
 def match_command(text: str):
     """纯函数：识别文本 → (指令, 参数) 或 None。
 
-    按关键词长度降序匹配（先长后短，避免"开灯"抢走"打开灯带"），
-    并对否定句式做**分句级**过滤（"别停车""我说了不要立刻停车"都不触发急刹）。
+    按关键词长度降序匹配（先长后短），并对否定句式做分句级过滤。
+    同一关键词出现多次时**逐个位置**看：前面被否定的那次跳过，后面没被否定的那次仍能命中
+    （"别停车，停车" → 触发急刹，#25.2）。
     """
     rules = [(kw, cmd) for keywords, cmd in COMMAND_RULES for kw in keywords]
     rules.sort(key=lambda x: len(x[0]), reverse=True)
     for kw, cmd in rules:
-        idx = text.find(kw)
-        if idx < 0:
-            continue
-        if _negated(text, idx):
-            continue
-        return cmd
-    return None
-
-
-def default_model_path():
-    """查找 vosk 中文模型目录。可通过环境变量 VOSK_MODEL 指定。"""
-    env = os.environ.get("VOSK_MODEL")
-    if env and os.path.isdir(env):
-        return env
-    candidates = [
-        os.path.expanduser("~/vosk-model-small-cn-0.22"),
-        os.path.expanduser("~/vosk-model-cn-0.22"),
-    ]
-    for p in candidates:
-        if os.path.isdir(p):
-            return p
+        start = 0
+        while True:
+            idx = text.find(kw, start)
+            if idx < 0:
+                break
+            if not _negated(text, idx):
+                return cmd
+            start = idx + 1
     return None
 
 
