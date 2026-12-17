@@ -24,7 +24,8 @@
 
 ### P0-1 急刹一旦触发永远锁死，无法解除
 
-- **证据**：协议文档 [communication_protocol.md](./communication_protocol.md) 第 113 行声明 `EBRK` 为 `ON / OFF`（"远程急刹 / 解除急刹"）；但固件 [firmware/arduino/src/main.cpp](../firmware/arduino/src/main.cpp) 第 175-183 行的 `EBRK` 分支**只有 ON，没有 OFF 分支**；大脑 [car_brain/brain.py](../software/raspberry_pi/car_brain/brain.py) 第 131 行 `remote_ebrake()` 也只发 ON，无解除接口；家长端 UI 无"解除急刹"。
+- **证据**：协议文档 [communication_protocol.md](./communication_protocol.md) 的 `EBRK` 命令表声明参数为 `ON / OFF`；但固件 [main.cpp](../firmware/arduino/src/main.cpp) 里 `handle_command()` 的 `EBRK` 分支**当时只有 ON、没有 OFF 分支**；大脑 [brain.py](../software/raspberry_pi/car_brain/brain.py) 的 `remote_ebrake()` 也只发 ON，无解除接口；家长端 UI 无"解除急刹"。
+  > 位置按**符号名**给出（原行号已随代码演进失效，issue #24）。
 - **影响**：一旦急刹（物理按钮或远程触发），车永久停住，只能断电重启。误触一次即当场瘫痪；对 3 岁孩子场景，家长无法及时恢复车辆。
 - **修复建议**：
   1. 固件 `EBRK` 分支增加 `OFF`：`g_ebrk=false; g_brake=false; hal_set_brake_light(0); hal_set_motor(0)`（解除后动力仍先归零，等下次油门才动，防突然窜出）。
@@ -44,7 +45,7 @@
 
 ### P0-3 家长端"上下电"在真实模式是崩溃路径
 
-- **证据**：家长端 `seat` 命令 → [twin_server.py](../software/raspberry_pi/digital_twin/backend/twin_server.py) 第 202 行调 `self.ceb.set_seat(...)`；仿真模式 `CerebellumSim` 有 `set_seat`，但真实模式 `RealCerebellum`（第 79-100 行）**无此方法**，调用即 `AttributeError`；且固件无 SEAT 命令处理、无座位传感器上报。
+- **证据**：家长端 `seat` 命令 → [twin_server.py](../software/raspberry_pi/digital_twin/backend/twin_server.py) 的 `TwinCore.handle_parent_command()` 调 `self.ceb.set_seat(...)`；仿真模式 `CerebellumSim` 有 `set_seat`，但真实模式的 `RealCerebellum` **当时无此方法**，调用即 `AttributeError`；且固件无 SEAT 命令处理、无座位传感器上报。
 - **影响**：真实模式下家长点"下电/上电"→ 后端进程崩溃；"上下电"功能在真车上实际不存在。
 - **修复建议**：
   1. 二选一：(a) 实现真实上下电链路（固件加 SEAT 命令 + 座位/继电器），或 (b) 真实模式下将"上下电"按钮置灰并提示"暂不支持"。
@@ -64,7 +65,7 @@
 
 ### P1-2 失联（大脑崩溃/断线）无失效安全动作
 
-- **证据**：大脑心跳仅发 `offline` 事件（[brain.py](../software/raspberry_pi/car_brain/brain.py) 第 169 行），不触发任何动作；协议文档承诺"失联进入安全模式"，未实现。
+- **证据**：大脑心跳循环 `Brain._heartbeat_loop()` 仅发 `offline` 事件，不触发任何动作；协议文档承诺"失联进入安全模式"，未实现。
 - **影响**：树莓派崩溃/断线时，小脑保持最后挡位继续让孩子驾驶，无降速/停车。
 - **修复建议**：心跳连续丢失（如 3 次）后，小脑自动降速或停车（fail-safe）。最简实现：小脑侧看门狗——超过 N 秒未收到 PING 即 `hal_set_motor(0)` 并锁 1 挡。
   > 注（issue #15）：本条是当时的评审建议原文。落地时"看门狗"一词已拆成两层——**软件心跳超时**（`HEARTBEAT_TIMEOUT_MS`，防链路断）与**硬件看门狗**（`wdt_enable(WDTO_250MS)`，防主循环卡死），两者不是一回事。

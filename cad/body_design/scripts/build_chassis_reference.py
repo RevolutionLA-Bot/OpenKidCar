@@ -32,7 +32,7 @@ RAIL_W = 30.0
 FRAME_Z = 120.0        # 车架底面离地
 FRAME_TOP = FRAME_Z + RAIL_W
 AXLE_Z = WHEEL_R
-SEAT_Z = 300.0
+SEAT_Z = 350.0        # 与 chassis_design 的座椅高度 350–450mm 对齐（issue #24）
 
 doc = App.newDocument("chassis_reference")
 shapes = []
