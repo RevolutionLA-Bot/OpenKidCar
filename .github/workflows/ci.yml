@@ -86,6 +86,22 @@ jobs:
         working-directory: software/raspberry_pi
         run: python tools/test_ws_link.py 8000 8001
 
+  # BOM 与托盘核对（issue #22）：删掉一行 BOM 或挪一个孔位都必须让 CI 红
+  bom:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 四块板 BOM 的 MPN 与数量核对
+        run: python hardware/circuit/check_bom_mpn.py
+      - name: 托盘 16 孔位核对（FreeCAD）
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y freecad
+          freecadcmd cad/body_design/scripts/check_tray_holes.py
+
   # 四块自研板的 DRC（issue #23.3）
   kicad:
     runs-on: ubuntu-latest

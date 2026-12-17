@@ -103,8 +103,10 @@
 ## 八、自研板（项目内 KiCad PCB）
 
 > 这 4 块板是项目自研的 PCB，**不在上面第一~七节的通用件采购清单里**，需要单独打样 + 备料。
-> 每块板的元件 BOM 都在 `hardware/circuit/` 下，**每一行都带可搜索 MPN**；数量已用
-> `hardware/circuit/check_bom_mpn.py` 与各 `.kicad_pcb` 的 footprint 逐封装核对通过。
+> 每块板的元件 BOM 都在 `hardware/circuit/` 下，**每一行都带可搜索 MPN**。
+> 数量核对**以脚本实跑为准**：`python hardware/circuit/check_bom_mpn.py`（退出码 0 = 四块板全部通过；
+> 删掉任意一行会 FAIL 并以非 0 退出）。该脚本与托盘孔位脚本
+> `freecadcmd cad/body_design/scripts/check_tray_holes.py` **已接入 CI**，改 BOM/托盘后 CI 会红。
 > KiCad 工程与制造文件在 `hardware/pcb/<板名>/`。
 
 | 编号 | 板名 | PCB 尺寸 | 安装孔距（实测，自 `.kicad_pcb` 读坐标） | BOM 文件 | 是否打样/采购 |
