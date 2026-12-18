@@ -3,30 +3,30 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>干杯一号 · 全车数字孪生仿真平台</title>
+<title>干杯一号 · 整车仿真台</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
 <header class="topbar">
   <div class="brand">
-    <div class="logo">杯</div>
+    <span class="mark">GB</span>
     <div class="brand-txt">
-      <h1>干杯一号 <span>GANBEI NO.1</span></h1>
-      <p>全车数字孪生仿真平台 · 大脑（树莓派）+ 小脑（Arduino Mega）真实逻辑镜像 · 协议 V0.6</p>
+      <h1>干杯一号 <em>整车仿真台</em></h1>
+      <p>OpenKidCar · 协议 V0.6 · 固件与大脑逻辑镜像</p>
     </div>
   </div>
-  <div class="pills">
-    <span class="pill" id="pillProto"><i class="dot ok"></i>协议 V0.6</span>
-    <span class="pill" id="pillBrain"><i class="dot"></i>大脑 <b>—</b></span>
-    <span class="pill" id="pillCere"><i class="dot"></i>小脑 <b>—</b></span>
-    <span class="pill" id="pillHb">心跳 <b>—</b></span>
-    <span class="pill" id="pillWd"><i class="dot ok"></i>看门狗 <b>✓</b></span>
-    <span class="pill" id="pillGear">档位 <b>D1</b></span>
+  <div class="statusbar">
+    <span class="st" id="pillProto"><i class="dot ok"></i>协议 V0.6</span>
+    <span class="st" id="pillBrain"><i class="dot"></i>大脑 <b>—</b></span>
+    <span class="st" id="pillCere"><i class="dot"></i>小脑 <b>—</b></span>
+    <span class="st" id="pillHb">心跳 <b>—</b></span>
+    <span class="st" id="pillWd">看门狗 <b>—</b></span>
+    <span class="st" id="pillGear">档位 <b>D1</b></span>
   </div>
   <div class="top-actions">
-    <button id="btnSound" class="ghost" title="合成音效：引擎 / 喇叭">🔇 声音关</button>
-    <button id="btnResetSim" class="ghost" title="整车仿真重置">↻ 重置</button>
+    <button id="btnSound" class="btn">声音：关</button>
+    <button id="btnResetSim" class="btn">重置</button>
   </div>
 </header>
 
@@ -36,65 +36,61 @@
   <section class="col col-left">
 
     <div class="card">
-      <div class="card-head"><h2>驾驶控制</h2><span class="hint">键盘 W 油门 · S 刹车 · A/D 转向 · 空格 急刹</span></div>
+      <div class="card-head"><h2>驾驶控制</h2><span class="hint">W 油门 · S 刹车 · A/D 转向 · 空格 急刹</span></div>
 
-      <div class="sub-label">档位 <span class="mono" id="gearNow">D1</span> <span class="dim">（换档必须静止；档位由家长端设置，EEPROM 掉电保持）</span></div>
+      <div class="row-label">档位 <span class="mono gold" id="gearNow">D1</span><span class="dim">　换档须静止；由家长端设置，EEPROM 掉电保持</span></div>
       <div class="gear-row" id="gearRow">
-        <button class="gear-btn" data-gear="4">D4<small>12</small></button>
-        <button class="gear-btn" data-gear="3">D3<small>9</small></button>
-        <button class="gear-btn" data-gear="2">D2<small>6</small></button>
-        <button class="gear-btn active" data-gear="1">D1<small>4</small></button>
-        <button class="gear-btn rev" data-gear="-1">R<small>3</small></button>
+        <button class="gear-btn" data-gear="4">D4<small>12 km/h</small></button>
+        <button class="gear-btn" data-gear="3">D3<small>9 km/h</small></button>
+        <button class="gear-btn" data-gear="2">D2<small>6 km/h</small></button>
+        <button class="gear-btn active" data-gear="1">D1<small>4 km/h</small></button>
+        <button class="gear-btn rev" data-gear="-1">R<small>3 km/h</small></button>
       </div>
 
       <div class="pedals">
-        <div class="pedal-wrap">
-          <button class="pedal" id="pedalThrottle">
-            <span class="pedal-fill"></span>
-            <span class="pedal-cap">油门</span>
-            <span class="pedal-pct">0%</span>
-            <span class="pedal-pin">A0 · W</span>
-          </button>
-        </div>
-        <div class="pedal-wrap">
-          <button class="pedal brake" id="pedalBrake">
-            <span class="pedal-fill"></span>
-            <span class="pedal-cap">刹车</span>
-            <span class="pedal-pct">0%</span>
-            <span class="pedal-pin">A1 · S</span>
-          </button>
-        </div>
+        <button class="pedal" id="pedalThrottle">
+          <span class="pedal-fill"></span>
+          <span class="pedal-cap">油门</span>
+          <span class="pedal-pct">0%</span>
+          <span class="pedal-pin">A0 · 按住 / W</span>
+        </button>
+        <button class="pedal brake" id="pedalBrake">
+          <span class="pedal-fill"></span>
+          <span class="pedal-cap">刹车</span>
+          <span class="pedal-pct">0%</span>
+          <span class="pedal-pin">A1 · 按住 / S</span>
+        </button>
       </div>
 
-      <div class="sub-label">转向（机械转向 · 不依赖软件） <span class="mono" id="steerVal">0°</span></div>
+      <div class="row-label">转向（机械转向，不依赖软件）<span class="mono" id="steerVal">0°</span></div>
       <div class="steer-row">
         <span class="dim">左</span>
         <input type="range" id="steerRange" min="-100" max="100" value="0" step="1">
         <span class="dim">右</span>
-        <button class="mini" id="btnSteerCenter">回正</button>
+        <button class="btn sm" id="btnSteerCenter">回正</button>
       </div>
 
-      <div class="sub-label">功能按钮（大脑决策 → 协议 → 小脑执行）</div>
+      <div class="row-label">功能按钮 <span class="dim">D22–D27 → BTN 事件 → 大脑决策 → 协议 → 小脑</span></div>
       <div class="toggle-grid">
-        <button class="tgl" id="btnLight">💡 大灯</button>
-        <button class="tgl" id="btnStrip">🌈 灯带</button>
-        <button class="tgl" id="btnMute">🔇 静音</button>
-        <button class="tgl hold" id="btnHorn">📣 喇叭（按住）</button>
-        <button class="tgl danger hold" id="btnEbrk">🛑 急停按钮 D22（按住）</button>
+        <button class="tgl" id="btnLight">大灯 <small>D24</small></button>
+        <button class="tgl" id="btnStrip">灯带 <small>D25</small></button>
+        <button class="tgl" id="btnMute">静音 <small>D23</small></button>
+        <button class="tgl hold" id="btnHorn">喇叭（按住）<small>D26</small></button>
+        <button class="tgl danger hold" id="btnEbrk">急停按钮（按住）<small>D22 自锁 · 本地兜底</small></button>
       </div>
 
-      <div class="sub-label">坐垫压力 A2 <span class="dim">（>阈值 稳定 300ms → 上报 SEAT:ON/OFF）</span></div>
+      <div class="row-label">坐垫压力 A2 <span class="dim">ADC &gt; 400 稳定 300ms → 上报 SEAT:ON/OFF</span></div>
       <div class="seat-row">
         <button class="seat-btn active" data-kg="0">无人 0kg</button>
         <button class="seat-btn" data-kg="15">3岁 15kg</button>
         <button class="seat-btn" data-kg="30">30kg 超载</button>
       </div>
-      <div class="seat-warn" id="seatWarn">SSF(15kg)=1.23 ✓ · 禁载 &gt;15kg（SSF 30kg=1.00 &lt; 1.1）</div>
+      <div class="seat-warn" id="seatWarn">SSF(15kg)=1.23 · 禁载 &gt;15kg（SSF 30kg=1.00 &lt; 1.1）</div>
 
       <div class="lamp-strip">
         <span class="lamp" id="stHead">大灯</span>
-        <span class="lamp" id="stTurnL">◀ 左转</span>
-        <span class="lamp" id="stTurnR">右转 ▶</span>
+        <span class="lamp" id="stTurnL">左转</span>
+        <span class="lamp" id="stTurnR">右转</span>
         <span class="lamp" id="stStrip"><i class="swatch"></i>灯带</span>
         <span class="lamp" id="stHorn">喇叭</span>
         <span class="lamp brake" id="stBrake"><i class="barbg"><i class="barfill"></i></i>刹车灯</span>
@@ -102,14 +98,14 @@
     </div>
 
     <div class="card">
-      <div class="card-head"><h2>干杯助手 · 语音</h2><span class="hint">规则镜像 voice.py</span></div>
+      <div class="card-head"><h2>语音指令</h2><span class="hint">规则镜像 car_brain/voice.py</span></div>
       <div class="voice-state">
         <span class="dot" id="voiceDot"></span><span id="voiceAwakeTxt">未唤醒</span>
-        <span class="dim">唤醒词「干杯」· 唤醒窗口 3s · 分句级否定</span>
+        <span class="dim">唤醒词「干杯」· 窗口 3s · 分句级否定 · 档位不在语音规则内</span>
       </div>
       <div class="voice-input-row">
         <input type="text" id="voiceInput" placeholder="说一句话，如：干杯出来，打开大灯" autocomplete="off">
-        <button id="voiceSend" class="primary">说</button>
+        <button id="voiceSend" class="btn primary">说</button>
       </div>
       <div class="chips" id="voiceChips">
         <button class="chip">干杯出来，打开大灯</button>
@@ -122,7 +118,8 @@
         <button class="chip">关闭转向</button>
         <button class="chip">恢复声音</button>
       </div>
-      <div class="voice-trace" id="voiceTrace"><span class="dim">识别结果与规则命中过程显示在这里（档位控制权归家长端，不在语音规则内）</span></div>
+      <div class="voice-trace" id="voiceTrace"><span class="dim">识别结果与规则命中过程显示在这里</span></div>
+      <div class="note-line">通道：本地规则（vosk / voice.py）已接入本仿真；干杯助手（小智 MCP → /api/control）为真机主通道，未接入（占位）。</div>
     </div>
   </section>
 
@@ -132,7 +129,7 @@
     <div class="card vehicle-card">
       <div class="card-head">
         <h2>车辆视图</h2>
-        <span class="hint">顶视图 · 摄像机跟随 · 14 寸轮 Ø356 · 轴距 1000 · 轮距 900（CAD v0.3）</span>
+        <span class="hint">顶视图 1 格 = 2 m · 14 寸轮 Ø356 · 轴距 1000 · 轮距 900（CAD v0.3）</span>
       </div>
       <div class="canvas-wrap">
         <canvas id="topView"></canvas>
@@ -151,7 +148,7 @@
         <div class="side-info" id="sideInfo">
           <div><span class="dim">防滚架顶杆下缘</span> <b>968 mm</b></div>
           <div><span class="dim">3 岁坐高 520–550 → 头顶</span> <b>910–940 mm ✓</b></div>
-          <div><span class="dim">8 岁坐高 ≈680 → 头顶 ≈1070</span> <b class="bad">超高 ✗ 禁载</b></div>
+          <div><span class="dim">8 岁坐高 ≈680 → 头顶 ≈1070</span> <b class="bad">超高 · 禁载</b></div>
           <div><span class="dim">包络</span> <b>1481 × 988 × 1006 mm</b> · 离地 100</div>
         </div>
       </div>
@@ -162,25 +159,25 @@
         <svg id="gauge" viewBox="0 0 220 150">
           <defs>
             <linearGradient id="gArc" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0" stop-color="#3ddc84"/><stop offset="0.55" stop-color="#e8b54a"/><stop offset="1" stop-color="#ff3b4e"/>
+              <stop offset="0" stop-color="#3f9e6a"/><stop offset="0.55" stop-color="#c79a3e"/><stop offset="1" stop-color="#cf3a46"/>
             </linearGradient>
           </defs>
-          <path d="M 30 130 A 90 90 0 1 1 190 130" fill="none" stroke="#1c2230" stroke-width="12" stroke-linecap="round"/>
-          <path id="gaugeArc" d="M 30 130 A 90 90 0 1 1 190 130" fill="none" stroke="url(#gArc)" stroke-width="12" stroke-linecap="round"
-                stroke-dasharray="283" stroke-dashoffset="283"/>
+          <path id="gaugeBg" d="M 39 141 A 82 82 0 1 1 181 141" fill="none" stroke="#1a1e26" stroke-width="10" stroke-linecap="round"/>
+          <path id="gaugeArc" d="M 39 141 A 82 82 0 1 1 181 141" fill="none" stroke="url(#gArc)" stroke-width="10" stroke-linecap="round"
+                stroke-dasharray="336" stroke-dashoffset="336"/>
           <g id="gaugeTicks"></g>
-          <line id="gaugeNeedle" x1="110" y1="102" x2="110" y2="38" stroke="#fff" stroke-width="3" stroke-linecap="round" transform="rotate(-120 110 102)"/>
-          <circle cx="110" cy="102" r="7" fill="#e8b54a"/>
-          <text id="gaugeSpeed" x="110" y="128" text-anchor="middle" class="g-num">0.0</text>
-          <text x="110" y="145" text-anchor="middle" class="g-unit">km/h</text>
-          <text id="gaugeGear" x="110" y="30" text-anchor="middle" class="g-gear">D1</text>
+          <line id="gaugeNeedle" x1="110" y1="100" x2="110" y2="36" stroke="#e8ecf2" stroke-width="2.4" stroke-linecap="round"/>
+          <circle cx="110" cy="100" r="5.5" fill="#c79a3e"/>
+          <text id="gaugeSpeed" x="110" y="126" text-anchor="middle" class="g-num">0.0</text>
+          <text x="110" y="143" text-anchor="middle" class="g-unit">km/h</text>
+          <text id="gaugeGear" x="110" y="26" text-anchor="middle" class="g-gear">D1</text>
         </svg>
       </div>
       <div class="tiles">
         <div class="tile"><label>电池 SOC</label><div class="tile-val"><span id="tSoc">100</span><small>%</small></div><div class="meter"><i id="tSocBar"></i></div></div>
-        <div class="tile"><label>母线电压 A3</label><div class="tile-val"><span id="tVolt">25.2</span><small>V</small></div><div class="tile-sub" id="tVoltSub">30K:4.7K 分压</div></div>
-        <div class="tile"><label>电机电流 A5</label><div class="tile-val"><span id="tCurr">0.8</span><small>A</small></div><div class="tile-sub" id="tCurrSub">ACS712 66mV/A</div></div>
-        <div class="tile"><label>电池仓温度 A4</label><div class="tile-val"><span id="tTemp">30</span><small>℃</small></div><div class="tile-sub">NTC 10K B=3950</div></div>
+        <div class="tile"><label>母线电压 A3</label><div class="tile-val"><span id="tVolt">25.2</span><small>V</small></div><div class="tile-sub" id="tVoltSub">ADC 665 · 30K:4.7K</div></div>
+        <div class="tile"><label>电机电流 A5</label><div class="tile-val"><span id="tCurr">0.8</span><small>A</small></div><div class="tile-sub" id="tCurrSub">ADC 522 · ACS712</div></div>
+        <div class="tile"><label>电池仓温度 A4</label><div class="tile-val"><span id="tTemp">30</span><small>℃</small></div><div class="tile-sub">NTC 10K · B=3950</div></div>
         <div class="tile"><label>轮速闭环 D21</label><div class="tile-val"><span id="tWheel">0</span><small>km/h</small></div><div class="tile-sub">500ms 窗 · 4 脉冲/圈</div></div>
         <div class="tile"><label>里程</label><div class="tile-val"><span id="tOdo">0</span><small>m</small></div><div class="tile-sub" id="tLoad">乘员 0kg</div></div>
       </div>
@@ -188,11 +185,11 @@
 
     <div class="card console-card">
       <div class="tabs" id="tabs">
-        <button class="tab-btn active" data-tab="proto">串口协议监视器</button>
+        <button class="tab-btn active" data-tab="proto">串口协议</button>
         <button class="tab-btn" data-tab="io">小脑 I/O · 保护 · PWM</button>
         <button class="tab-btn" data-tab="fault">故障注入</button>
         <button class="tab-btn" data-tab="log">事件日志</button>
-        <button class="tab-btn" data-tab="project">项目细节</button>
+        <button class="tab-btn" data-tab="project">项目资料</button>
       </div>
 
       <!-- 协议监视器 -->
@@ -201,9 +198,15 @@
           <button class="pf-btn active" data-f="all">全部</button>
           <button class="pf-btn" data-f="down">大脑→小脑</button>
           <button class="pf-btn" data-f="up">小脑→大脑</button>
-          <button class="mini" id="btnProtoPause">⏸ 暂停</button>
-          <button class="mini" id="btnProtoClear">清空</button>
+          <button class="btn sm" id="btnProtoPause">暂停</button>
+          <button class="btn sm" id="btnProtoClear">清空</button>
           <span class="proto-stats" id="protoStats">—</span>
+        </div>
+        <div class="raw-row">
+          <span class="raw-label">手动发帧（大脑→小脑）</span>
+          <input type="text" id="rawFrame" placeholder="LIGHT:ON 或完整帧 #LIGHT:ON;CK:B7" autocomplete="off" spellcheck="false">
+          <button class="btn sm primary" id="btnRawSend">发送</button>
+          <span class="dim" id="rawHint">不带 # 时自动补 CRC8（0x07）</span>
         </div>
         <div class="proto-list" id="protoList"></div>
       </div>
@@ -242,14 +245,14 @@
           <div class="fj-card"><label class="fj-head"><input type="checkbox" id="fjHallDead"> 轮速传感器失效（无脉冲）</label><p>油门 &gt;20% 且连续 1s 零脉冲 → 故障位 16，强制最低档（不断动力）；有脉冲后自动恢复。</p></div>
           <div class="fj-card"><label class="fj-head">轮速标定 TICKS_PER_REV
             <select id="fjTicks"><option value="4">4（固件占位默认）</option><option value="8" selected>8（推荐标定）</option><option value="12">12</option></select></label>
-            <p>wheel_speed.h 的 4 脉冲/圈只是占位估算（待实车标定）。取 4 时每 0.28m 才 1 个脉冲，D1/D2 低速起步 500ms 窗常读到 0 → 会按固件语义短暂误报轮速故障并强制降档；切到 8/12 可对比。</p></div>
-          <div class="fj-card"><label class="fj-head">下坡坡度 <input type="range" id="fjSlope" min="0" max="15" value="0" step="1"> <b id="fjSlopeVal">0%</b></label><p>重力把车推过档位限速 → 轮速闭环收油/断油（超速断油次数计数）。</p></div>
-          <div class="fj-card btn-card"><button class="mini" id="fjBadFrame">注入 CRC 错帧</button><p>CRC8 不过 → 小脑静默丢弃，无 ACK。</p></div>
-          <div class="fj-card btn-card"><button class="mini" id="fjReplay">重放旧序号 PING</button><p>序号不递增 → ACK:ERR:REPLAY，不喂狗、不回 PONG。</p></div>
-          <div class="fj-card btn-card"><button class="mini" id="fjStaleEbrk">重放旧序号 EBRK:OFF</button><p>安全方向：即使重放/非法也照样急刹，回 ERR:REPLAY。</p></div>
-          <div class="fj-card btn-card"><button class="mini" id="fjHalt">MCU 主循环卡死 400ms</button><p>看门狗 250ms 未喂 → 复位 → READY:V0.6、档位从 EEPROM 恢复。</p></div>
-          <div class="fj-card btn-card"><button class="mini" id="btnPowerCycle">断电重启小脑</button><p>清除锁存故障 / 轮速故障 / 丢帧计数，重读 EEPROM 档位。</p></div>
-          <div class="fj-card btn-card"><button class="mini danger" id="fjResetAll">重置全部注入</button><p>关闭所有注入并清除锁存故障。</p></div>
+            <p>wheel_speed.h 的 4 脉冲/圈是占位估算（待实车标定）。取 4 时每 0.28m 才 1 个脉冲，D1/D2 低速起步 500ms 窗常读到 0 → 按固件语义短暂误报轮速故障并强制降档；切到 8/12 可对比。</p></div>
+          <div class="fj-card"><label class="fj-head">下坡坡度 <input type="range" id="fjSlope" min="0" max="15" value="0" step="1"> <b id="fjSlopeVal">0%</b></label><p>重力把车推过档位限速 → 轮速闭环收油/断油（超速断油）。</p></div>
+          <div class="fj-card btn-card"><button class="btn sm" id="fjBadFrame">注入 CRC 错帧</button><p>CRC8 不过 → 小脑静默丢弃，无 ACK。</p></div>
+          <div class="fj-card btn-card"><button class="btn sm" id="fjReplay">重放旧序号 PING</button><p>序号不递增 → ACK:ERR:REPLAY，不喂狗、不回 PONG。</p></div>
+          <div class="fj-card btn-card"><button class="btn sm" id="fjStaleEbrk">重放旧序号 EBRK:OFF</button><p>安全方向：即使重放/非法也照样急刹，回 ERR:REPLAY。</p></div>
+          <div class="fj-card btn-card"><button class="btn sm" id="fjHalt">MCU 主循环卡死 400ms</button><p>看门狗 250ms 未喂 → 复位 → READY:V0.6、档位从 EEPROM 恢复。</p></div>
+          <div class="fj-card btn-card"><button class="btn sm" id="btnPowerCycle">断电重启小脑</button><p>清除锁存故障 / 轮速故障 / 丢帧计数，重读 EEPROM 档位。</p></div>
+          <div class="fj-card btn-card"><button class="btn sm danger" id="fjResetAll">重置全部注入</button><p>关闭所有注入并清除锁存故障。</p></div>
         </div>
       </div>
 
@@ -258,79 +261,19 @@
         <div class="log-list" id="eventList"></div>
       </div>
 
-      <!-- 项目细节 -->
+      <!-- 项目资料 -->
       <div class="tab-pane" id="pane-project">
-        <div class="proj">
-          <div class="proj-grid">
-            <div class="proj-card">
-              <h3>系统架构（真实信号链路）</h3>
-              <div class="arch">
-                <div class="arch-box app"><b>应用层</b><span>小车端仪表 / 家长端（密码门 + session）</span></div>
-                <div class="arch-arrow">▼ WebSocket</div>
-                <div class="arch-box brain"><b>大脑 · 树莓派 4B（twin_server.py / brain.py）</b><span>Brain 决策状态机 · 语音（干杯助手 MCP / vosk 规则）· 心跳 1s · 离线检测 3× · EBRK 100ms×2s / GEAR 250ms×1s 可靠重发 · 滚动序号防重放</span></div>
-                <div class="arch-arrow">▼ UART 115200 · 帧 <code>#CMD:参数;CK:CRC8\n</code></div>
-                <div class="arch-box cere"><b>小脑 · Arduino Mega 2560（main.cpp）</b><span>协议解析 · compute_motor_pwm（物理刹车&gt;急刹&gt;失效安全&gt;档位限速&gt;轮速闭环）· 保护判定（30ms 确认/迟滞/锁存）· 硬件看门狗 250ms · STAT 10Hz</span></div>
-                <div class="arch-arrow">▼ HAL（hal_mega / hal_sim）</div>
-                <div class="arch-box hw"><b>执行层</b><span>D9 ESC（50Hz 1000–2000µs）· D2 大灯 · D3 刹车灯 PWM · D4/D5 转向灯 · D11 WS2812B · D21 轮速霍尔 · D22 急停回读 · D23–D27 按钮</span></div>
-              </div>
-            </div>
-            <div class="proj-card">
-              <h3>车体结构 CAD v0.3（核对通过）</h3>
-              <table class="kv">
-                <tr><td>整包络</td><td>1481 × 988 × 1006 mm（长×宽×高）</td></tr>
-                <tr><td>轴距 / 轮距</td><td>1000 / 900 mm（由四轮圆心实测）</td></tr>
-                <tr><td>最小离地</td><td>100 mm（电池仓底面最低）</td></tr>
-                <tr><td>车轮</td><td>14 寸充气轮 Ø356×80，5 金辐条</td></tr>
-                <tr><td>车架</td><td>6061-T6 方管 30×30×2.0；纵梁 80kg 弯曲 σ=50.0 ≤ 80 MPa ✓</td></tr>
-                <tr><td>质量（表列估算）</td><td>整车 40.3 kg；不含电池不含外观壳 33.2 ✓；含可拆外观壳 35.3（超 0.3 WARN）</td></tr>
-                <tr><td>稳定性 SSF</td><td>15kg → 1.23 ✓；30kg → 1.00 ✗ → <b>禁载 &gt;15kg</b></td></tr>
-                <tr><td>防滚架</td><td>立柱 Ø25×1.5 @ x=205 y±175 z 160–980；顶杆上缘 992；斜撑落 x=−85</td></tr>
-                <tr><td>实体 / 分组</td><td>238 实体 / 17 组；跨组干涉 0（23 对白名单设计接触）；转向 ±25° 无碰撞</td></tr>
-              </table>
-              <div class="proj-imgs">
-                <img src="../../media/images/vehicle_structure/hero_rr.png" alt="CAD v0.3 后右" onerror="this.style.display='none'">
-                <img src="../../media/images/vehicle_structure/hero_side.png" alt="CAD v0.3 侧视" onerror="this.style.display='none'">
-              </div>
-            </div>
-            <div class="proj-card">
-              <h3>安全与合规基线</h3>
-              <table class="kv">
-                <tr><td>速度档位</td><td>D1–D4 = 4 / 6 / 9 / 12 km/h，R 档 3 km/h（GB 6675.2-2025 3–6 岁档 12 km/h，2026-11-01 实施）</td></tr>
-                <tr><td>制动</td><td>机械线拉碟刹为主制动（140mm 碟）；A1 物理刹车踏板固件直接断动力（&gt;5% 死区）；EBRK 急刹最高优先级</td></tr>
-                <tr><td>急停双通道</td><td>D22 软件急刹 + 自锁急停 / 30A 接触器硬件断电（安全继电器模块待选型）</td></tr>
-                <tr><td>保护阈值</td><td>低压 &lt;21.0V · 过流 ≥28A · 过温 ≥75℃ · 传感器越界 → 30ms 确认后锁存断动力；恢复阈值 22.0V / 25.0A / 70℃</td></tr>
-                <tr><td>轮速闭环</td><td>500ms 窗 4 脉冲/圈；接近档位上限线性收油、超速断油；传感器失效 → 降最低档（故障位 16）</td></tr>
-                <tr><td>失效安全</td><td>3s 未收到有效链路命令（且只认通过序号校验的 PING/STATUS/GEAR/EBRK）→ 断动力；恢复需油门回零（&gt;5% 死区）</td></tr>
-                <tr><td>看门狗</td><td>硬件看门狗 250ms 复位 MCU（防程序卡死），与软件心跳超时互补</td></tr>
-                <tr><td>⚠ 人机工程缺口</td><td>140mm 碟刹拉线张力 117–175 N，3 岁儿童踩不动 → 「孩子自己踩得住主制动」前提不成立，<b>校核完成前不得载人</b></td></tr>
-              </table>
-            </div>
-            <div class="proj-card">
-              <h3>电子硬件 / 自研板 / 电源预算</h3>
-              <table class="kv">
-                <tr><td>自研板（在产 3 块）</td><td>SensorProtection 100×70 · UARTLevelShifter 60×45（TXS0102DCT）· IOBreakout 100×80；ERC 0 错 / DRC 0 error / gerbers 齐备</td></tr>
-                <tr><td>已废弃</td><td>SafetyBoard（急停改安全继电器模块，待选型，不投产）</td></tr>
-                <tr><td>主回路</td><td>24V ≥10Ah 锂电（BMS ≥30A）→ 30A 慢断保险 → 双向电调（≥15A 连续/25A 峰值）→ 250W 有刷电机（减速比优先 21:1）</td></tr>
-                <tr><td>主线径</td><td><b>10AWG</b> 硅胶线（12AWG+30A 成束降额后仅 15–18A，判不可下单）</td></tr>
-                <tr><td>5V 预算</td><td>24V→5V/10A：树莓派 5A / 灯带 5A / 外设 3A；峰值约 9.3A（Pi 4B + 4G + 音频 + 60 颗 WS2812B）</td></tr>
-                <tr><td>模拟输入保护</td><td>每路 1K 串阻 + 0.1µF + 5.1V 钳位（BZX55C5V1）；A3 分压 30K:4.7K</td></tr>
-                <tr><td>通信</td><td>UART 115200，3.3V↔5V 电平转换（TXS0102），共地、双绞、远离动力线</td></tr>
-              </table>
-            </div>
-            <div class="proj-card">
-              <h3>开发进度（2026-12-18 快照）</h3>
-              <table class="kv">
-                <tr><td>大脑测试</td><td>Python unittest <b>72/72</b> 通过（含协议、语音规则、登录限速、服务器门禁）</td></tr>
-                <tr><td>固件测试</td><td>native <b>71/71</b> 通过；Mega2560 编译通过（RAM 10.2% / Flash 5.9%）</td></tr>
-                <tr><td>硬件检查</td><td>3 块在产板 BOM/MPN 核对 PASS；KiCad DRC 0 error；文档链接 60 条 OK</td></tr>
-                <tr><td>路线图</td><td>V0.1 电子原型 🟢 完成 → <b>V0.2 核心驾控 🟡 固件/电路/计算书就绪，待实车联调</b> → V0.3 座舱 → V0.4 互联 → V0.5 车体 → V1.0 交付</td></tr>
-                <tr><td>评审</td><td>蓝军两轮复查 P0 清零；#15–#28 修复轮（看门狗、12km/h 限速、主制动、保护链、防重放、登录限速、DFM、CI 6 个 job）</td></tr>
-                <tr><td>待办 / 缺口</td><td>零真机：ADC 标定、ESC 行程、轮速标定待上板；4G/GPS 为模拟值；坐垫自动上下电仅上报；灯带仅常亮；无安装孔/轴承座（打印审计）</td></tr>
-              </table>
-              <p class="proj-note">本页仿真内核镜像自仓库真实代码（常量与判定顺序一致）；物理量（车速/电池/温度）为简化模型，仅用于验证逻辑。真车零真机验证，本页不构成安全认证。</p>
-            </div>
-          </div>
+        <div class="pj-nav" id="pjNav">
+          <button class="pj-tab active" data-pj="overview">总览</button>
+          <button class="pj-tab" data-pj="features">功能矩阵</button>
+          <button class="pj-tab" data-pj="protocol">协议与阈值</button>
+          <button class="pj-tab" data-pj="pins">引脚分配</button>
+          <button class="pj-tab" data-pj="body">车体与质量</button>
+          <button class="pj-tab" data-pj="hardware">硬件与 BOM</button>
+          <button class="pj-tab" data-pj="progress">进度与评审</button>
+          <button class="pj-tab" data-pj="docs">文档索引</button>
         </div>
+        <div class="pj-body" id="pjBody"></div>
       </div>
     </div>
   </section>
@@ -340,21 +283,19 @@
     <div class="phone">
       <div class="phone-notch"></div>
       <div class="phone-screen">
-        <!-- 登录页 -->
         <div class="ph-login" id="phoneLogin">
-          <div class="ph-logo">杯</div>
+          <div class="ph-logo">GB</div>
           <h3>干杯一号 · 家长端</h3>
-          <p class="dim">真车部署：未设置 <code>OPENKIDCAR_PASSWORD</code> 拒绝启动；小车端 8000 仅监听 127.0.0.1。登录失败 10 次/60s → 429 限速。</p>
+          <p class="dim">真车部署：未设置 OPENKIDCAR_PASSWORD 拒绝启动；小车端 8000 仅监听 127.0.0.1。登录失败 10 次/60s → 429 限速。</p>
           <input type="password" id="phPass" placeholder="家长密码" autocomplete="off">
-          <button id="phLoginBtn" class="primary wide">登录</button>
+          <button id="phLoginBtn" class="btn primary wide">登录</button>
           <div class="ph-msg" id="phLoginMsg">演示密码：<b>ganbei2026</b></div>
         </div>
 
-        <!-- 家长端主页 -->
         <div class="ph-app" id="phoneApp" style="display:none">
           <div class="ph-head">
             <div><b>干杯一号</b> <span class="dim">家长端</span></div>
-            <div class="ph-head-r"><span class="dot" id="phOnlineDot"></span><span id="phOnline">在线</span><button class="mini" id="phLogout">退出</button></div>
+            <div class="ph-head-r"><span class="dot" id="phOnlineDot"></span><span id="phOnline">在线</span><button class="btn sm" id="phLogout">退出</button></div>
           </div>
           <div class="ph-status">
             <div><label>车速</label><b id="phSpeed">0.0</b><small>km/h</small></div>
@@ -366,9 +307,7 @@
             <canvas id="phMap"></canvas>
             <span class="ph-map-tag">GPS · 模拟值（4G 模块未接入）</span>
           </div>
-          <div class="ph-ebrk-row">
-            <button id="phEbrk" class="danger wide">🛑 远程急刹</button>
-          </div>
+          <button id="phEbrk" class="btn danger wide">远程急刹</button>
           <div class="ph-ebrk-state" id="phEbrkState">急刹未触发</div>
           <div class="ph-ack" id="phAck">ACK：—</div>
           <div class="ph-label">档位（须静止；250ms×1s 可靠重发）</div>
@@ -380,8 +319,8 @@
             <button class="ph-gear" data-gear="-1">R</button>
           </div>
           <div class="ph-row2">
-            <button class="mini" id="phPower">远程下电（占位）</button>
-            <button class="mini hold" id="phTalk">🎙 按住对讲</button>
+            <button class="btn sm" id="phPower">远程下电（占位）</button>
+            <button class="btn sm hold" id="phTalk">按住对讲</button>
           </div>
           <div class="ph-talk" id="phTalkState">对讲空闲</div>
           <canvas id="phVideo" class="ph-video"></canvas>
@@ -389,12 +328,13 @@
         </div>
       </div>
     </div>
-    <div class="phone-caption">家长端 = 密码门 + session cookie（8h）· 远程急刹 / 设档位 / 对讲 / 视频占位 · 与小车端共享同一辆真实信号车</div>
+    <div class="phone-caption">家长端 = 密码门 + session cookie（8h）· 远程急刹 / 设档位 / 对讲与视频占位 · 与小车端共享同一辆真实信号车</div>
   </section>
 
 </main>
 
 <script src="sim.js"></script>
+<script src="project_data.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

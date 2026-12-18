@@ -855,6 +855,18 @@
       this.plant.step(dtMs, this.cerebellum, this.driver);
     }
     // ---- 故障注入 ----
+    sendRawFromBrain(body) {
+      // 手动发帧：body 形如 "LIGHT:ON"（自动补 CRC）或完整帧 "#LIGHT:ON;CK:B7"
+      let frame;
+      const nl = String.fromCharCode(10);
+      if (body.charAt(0) === '#') frame = body.endsWith(nl) ? body : body + nl;
+      else { const i = body.indexOf(':'); frame = frameEncode(i < 0 ? body : body.slice(0, i), i < 0 ? '' : body.slice(i + 1)); }
+      const fr = frameDecode(frame);
+      this.link.sendB2C(frame);
+      this.onFrame('down', frame, fr || null, fr ? '手动发帧' : '手动发帧：CRC 不匹配，将被小脑丢弃');
+      this.log('sys', '手动发帧：' + frame.trim(), fr ? 'info' : 'warn');
+      return frame;
+    }
     injectBadFrame() {
       const good = frameEncode(C.LIGHT, 'ON');
       const bad = good.replace(/CK:../, 'CK:00');

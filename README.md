@@ -283,7 +283,7 @@ OpenKidCar/
 ├── software/
 │   ├── raspberry_pi/      # Raspberry Pi 软件
 │   │   └── tools/         # 开发辅助工具（OCR 读图 / CDP 真实截图）
-│   └── simulation_platform/  # 单页全车仿真平台（index.html，双击离线可用）
+│   └── simulation_platform/  # 单页整车仿真台（index.html，双击离线可用）
 ├── cad/
 │   └── body_design/       # 车身三维模型
 ├── media/
@@ -327,22 +327,23 @@ py-xiaozhi/.venv/Scripts/python.exe digital_twin/backend/xiaozhi_bridge.py 8010
 
 > 双端数字孪生网页已完整开源在 GitHub（`software/raspberry_pi/digital_twin/`），代码见 [开发日志 Day 4](logs/开发日记/20260807-day4.md)。
 
-# 🧪 全车数字孪生仿真平台（单页，离线可用）
+# 🧪 整车仿真台（单页，离线可用）
 
-一个网页把项目所有细节模拟出来：**双击 [`software/simulation_platform/index.html`](software/simulation_platform/index.html) 即可运行**（零依赖、零网络请求）。
+一个网页看全项目：**双击 [`software/simulation_platform/index.html`](software/simulation_platform/index.html) 即可运行**（纯前端、零依赖、零网络请求）。
 
 <p align="center">
-  <img src="media/images/simulation_platform.png" alt="干杯一号 · 全车数字孪生仿真平台" width="92%">
+  <img src="media/images/simulation_platform.png" alt="干杯一号 · 整车仿真台" width="92%">
 </p>
 
-- **大脑 + 小脑真实逻辑镜像**：`sim.js` 逐条对照 `firmware/arduino/src/main.cpp`、`protection.h`、`calibration.h`、`wheel_speed.h`、`car_brain/brain.py`、`voice.py`、`login_guard.py`（常量与判定顺序一致）
+- **大脑 + 小脑逻辑镜像**：`sim.js` 对照 `firmware/arduino/src/main.cpp`、`protection.h`、`calibration.h`、`wheel_speed.h`、`car_brain/brain.py`、`voice.py`、`login_guard.py` 实现（常量与判定顺序一致）
 - **车辆视图**：顶视图（随车旋转、轨迹、前大灯光束、刹车灯、转向灯、灯带光晕、喷口蓝光、辐条转动）+ 侧视图（防滚架 968mm 参考线 / 头顶高度）
-- **串口协议监视器**：真实 CRC8 帧 `#CMD:参数;CK:XX` 双向滚动，带解码标签（PING/PONG/STAT/ACK/ERR:…）
-- **小脑 I/O · 保护 · PWM**：A0–A5 六路 ADC 与换算、D9 电调脉宽、故障位 b1–b32、`compute_motor_pwm` 逐步拆解（档位上限 → 轮速闭环 margin → 超速断油）
-- **故障注入**：链路断开 / 低压 / 过流 / 过温 / NTC 断线 / 轮速失效 / 下坡超速 / CRC 错帧 / 重放旧序号 / MCU 卡死看门狗复位 / 断电重启
-- **家长端手机**：密码门（10 次/60s 限速）、远程急刹（100ms×2s 重发）、设档位（250ms×1s 重发，`ERR:MOVING`）、GPS 轨迹、对讲/视频占位
-- **语音（干杯助手规则）**：唤醒 3s、一句话连说、分句级否定（「别停车」不触发）
-- **项目总览**：架构图、CAD v0.3 参数、安全合规基线、硬件/电源预算、开发进度与待办
+- **仪表**：速度弧表、SOC、电压/电流/温度、轮速闭环、里程、乘员/SSF
+- **串口协议**：真实 CRC8 帧 `#CMD:参数;CK:XX` 双向滚动 + 解码标签；**手动发帧**输入框可发任意命令（自动补 CRC）
+- **小脑 I/O · 保护 · PWM**：A0–A5 ADC 与换算、D9 电调脉宽、故障位 b1–b32、`compute_motor_pwm` 逐步拆解
+- **故障注入**：链路断开 / 小脑不回包 / 低压 / 过流 / 过温 / NTC 断线 / 轮速失效 / 轮速标定 / 下坡超速 / CRC 错帧 / 重放旧序号 / MCU 卡死看门狗复位 / 断电重启
+- **家长端手机**：密码门（10 次/60s 限速）、远程急刹（100ms×2s 重发）、设档位（250ms×1s 重发，`ERR:MOVING`）、GPS 轨迹、对讲/视频/上下电占位
+- **语音指令**：唤醒 3s、一句话连说、分句级否定（「别停车」不触发）
+- **项目资料**（8 个分页）：总览 / 功能矩阵（PRD 51 条逐项标注在本页的呈现状态）/ 协议与阈值 / 引脚分配 / 车体与质量（质量表 18 项、安全件与 S1–S4 检查单）/ 硬件与 BOM（51 项、4 块自研板、接线要点）/ 进度与评审 / 文档索引（17 篇）
 
 > 说明与限制见 [`software/simulation_platform/README.md`](software/simulation_platform/README.md)：物理为简化模型；4G/GPS/远程上下电为占位；不构成安全认证。
 
