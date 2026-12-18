@@ -4,6 +4,10 @@ AI 驱动的智能儿童卡丁车：24V 电动，四档限速 4 / 6 / 9 / 12 km/
 
 > 同步维护：[GitCode](https://gitcode.com/LLLAAAAA/OpenKidCar) · [GitHub](https://github.com/RevolutionLA-Bot/OpenKidCar)
 
+<p align="center">
+  <img src="media/宣传物料/干杯一号效果图.png" alt="干杯一号效果图" width="85%">
+</p>
+
 ## 速度上限与安全基线
 
 - 四档上限 **4 / 6 / 9 / 12 km/h**，R 档 3 km/h（GB 6675.2-2025 3–6 岁档，2026-11-01 实施；落地前需核对标准原文）。
