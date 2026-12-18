@@ -100,8 +100,8 @@ jobs:
 
   # BOM 与托盘核对（issue #22）：删掉一行 BOM 或挪一个孔位都必须让 CI 红
   bom:
-    # 钉在 24.04：ubuntu-latest 切到 26.04(resolute) 后 apt 里没有 freecad 包（托盘孔位核对依赖 freecadcmd）
-    runs-on: ubuntu-24.04
+    # 钉在 22.04：freecad 包只在 jammy 提供（noble / 26.04 resolute 都没有），托盘孔位核对依赖 freecadcmd
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -117,7 +117,7 @@ jobs:
 
   # 四块自研板的 DRC（issue #23.3）
   kicad:
-    # 钉在 24.04：kicad-9.0-releases PPA 在 26.04(resolute) 上没有 kicad-cli 包
+    # 钉在 24.04：kicad-9.0-releases PPA 只对 noble 及更早提供 kicad 包（26.04 resolute 的包列表是空的）
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -125,7 +125,9 @@ jobs:
         run: |
           sudo add-apt-repository -y ppa:kicad/kicad-9.0-releases
           sudo apt-get update
-          sudo apt-get install -y kicad-cli
+          # KiCad 9 的 PPA 里没有单独的 kicad-cli 包，kicad-cli 随 kicad 包一起装
+          sudo apt-get install -y --no-install-recommends kicad
+          kicad-cli version
       - name: 三块在产板 DRC（只对 error 级违例失败；SafetyBoard 已废弃、不投产，#18）
         run: |
           for b in SensorProtection UARTLevelShifter IOBreakout; do
