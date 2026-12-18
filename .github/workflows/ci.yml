@@ -100,7 +100,8 @@ jobs:
 
   # BOM 与托盘核对（issue #22）：删掉一行 BOM 或挪一个孔位都必须让 CI 红
   bom:
-    runs-on: ubuntu-latest
+    # 钉在 24.04：ubuntu-latest 切到 26.04(resolute) 后 apt 里没有 freecad 包（托盘孔位核对依赖 freecadcmd）
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -116,7 +117,8 @@ jobs:
 
   # 四块自研板的 DRC（issue #23.3）
   kicad:
-    runs-on: ubuntu-latest
+    # 钉在 24.04：kicad-9.0-releases PPA 在 26.04(resolute) 上没有 kicad-cli 包
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: 安装 KiCad CLI
